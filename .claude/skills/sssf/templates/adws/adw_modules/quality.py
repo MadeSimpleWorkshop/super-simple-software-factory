@@ -1,4 +1,4 @@
-"""Deterministic lint, typecheck, build, and test blocks.
+"""Which commands verify THIS repo. Yours to write; nothing overwrites it.
 
 A known command is not a judgement call. Anything whose invocation you can write
 down belongs here as code — it runs in milliseconds, costs nothing, and returns
@@ -26,110 +26,24 @@ deciding.
 ║       exactly as they do in their terminal. Never hard-code an absolute path  ║
 ║       like /Users/you/.bun/bin/bun — that bakes your machine into the trace.  ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
+
+`install.py --force` holds this file back, always. That is what lets you edit it
+freely — and it is also why an upstream fix to the *machinery* cannot reach you
+by copy. It does not have to: the machinery lives in `quality_engine.py`, which
+--force does update. What stays here is the part only this repo can answer.
+
+Run `install.py --diff-owned` after upgrading the skill to see whether the
+template's version of this file gained anything worth hand-copying — a new block,
+a changed default, a better docstring.
 """
 
 from __future__ import annotations
 
-import shlex
-import subprocess
-import time
-from pathlib import Path
-from typing import Callable
-
-from .data_types import (EventRecord, QualityCheckResult, QualityCheckSpec, QualityResult,
-                         VerifyOutput)
-from .utils import now_iso, operator_env
-
-# How much of a failing command's output rides back inside the envelope. Enough
-# for a builder to act on without opening the artifact; bounded so a runaway
-# stack trace can't swamp the next agent's context.
-TAIL_CHARS = 4_000
-
-
-def _placeholder(name: str) -> list[str]:
-    """A command that does nothing and admits it. Replace every call to this."""
-    return ["echo", f"PLACEHOLDER {name}: edit adws/adw_modules/quality.py and "
-                    f"replace this echo with the real {name} command"]
-
-
-def _check_dir(run, name: str) -> Path:
-    seq = run.phases[-1].seq if run.phases else 0
-    path = run.context_handoff_dir / "quality" / f"{seq:02d}_{name}"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
-
-
-def _run(spec: QualityCheckSpec, run) -> QualityCheckResult:
-    phase = run.phases[-1]
-    output_dir = _check_dir(run, spec.name)
-    output_artifact = output_dir / "command.log"
-    command = shlex.join(spec.argv)
-    env = operator_env()             # the engineer's own shell environment
-
-    run.console.note(f"quality {spec.name}: {command}")
-    started_at = now_iso()
-    clock = time.monotonic()
-    stdout = ""
-    stderr = ""
-    try:
-        completed = subprocess.run(
-            spec.argv,
-            cwd=run.repo_root,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=spec.timeout_seconds,
-        )
-        returncode = completed.returncode
-        stdout = completed.stdout
-        stderr = completed.stderr
-    except subprocess.TimeoutExpired as error:
-        returncode = 124
-        stdout = error.stdout or ""
-        stderr = (error.stderr or "") + f"\nTimed out after {spec.timeout_seconds}s."
-    except OSError as error:
-        # A missing binary lands here as exit 127 with the real message — no
-        # pre-flight probe needed, and none wanted.
-        returncode = 127
-        stderr = str(error)
-
-    duration = time.monotonic() - clock
-    output_artifact.write_text(
-        f"$ {command}\nexit: {returncode}\nduration_seconds: {duration:.3f}\n"
-        f"\n--- stdout ---\n{stdout}\n--- stderr ---\n{stderr}\n"
-    )
-    passed = returncode == 0
-    run.tracer.event(EventRecord(
-        adw_id=run.adw_id,
-        phase_id=phase.phase_id,
-        type="tool_call",
-        name=f"quality:{spec.name}",
-        payload={
-            "area": spec.area,
-            "operation": spec.operation,
-            "command": command,
-            "returncode": returncode,
-            "passed": passed,
-            "output_artifact": str(output_artifact),
-        },
-        started_at=started_at,
-        ended_at=now_iso(),
-    ))
-    run.console.note(
-        f"quality {spec.name}: {'passed' if passed else 'failed'} "
-        f"(exit {returncode}, {duration:.1f}s)"
-    )
-    return QualityCheckResult(
-        name=spec.name,
-        area=spec.area,
-        operation=spec.operation,
-        command=command,
-        returncode=returncode,
-        passed=passed,
-        duration_seconds=duration,
-        output_artifact=str(output_artifact),
-        output_tail=(stdout + stderr)[-TAIL_CHARS:],
-    )
+from .data_types import QualityCheckResult, QualityCheckSpec, QualityResult
+# The machinery. `as_envelope` is re-exported rather than called here: ADW scripts
+# reach it as `quality.as_envelope`, and that is the import they already have.
+from .quality_engine import (_check_dir, _placeholder, _run, as_envelope,  # noqa: F401
+                             collect, single)
 
 
 # ── Blocks ────────────────────────────────────────────────────────────────────
@@ -181,67 +95,26 @@ def build(run) -> QualityCheckResult:
     ), run)
 
 
+# ── What the ADWs call ────────────────────────────────────────────────────────
+# Both are one line because the assembling is `quality_engine`'s job. What lives
+# here is the only part that is a choice: WHICH blocks run, and in what order.
+
 def run_tests(run) -> QualityResult:
-    """The test suite alone, as a QualityResult — the deterministic test phase.
+    """The test suite alone — the deterministic test phase.
 
     This is what replaces a `tester` agent once the command is written down. An
     agent rediscovering the runner on every run costs a fortune to learn what a
     subprocess already knows; the repair loop is unchanged, because a failure
-    still reaches the builder through `as_envelope` below.
+    still reaches the builder through `as_envelope`.
     """
-    check = test(run)
-    failures = ([] if check.passed else
-                [f"{check.name}: `{check.command}` exited {check.returncode}\n"
-                 f"{check.output_tail}".rstrip()])
-    return QualityResult(passed=check.passed, checks=[check], failures=failures,
-                         artifacts=[check.output_artifact])
-
-
-def as_envelope(result: QualityResult, what: str) -> VerifyOutput:
-    """Wrap a deterministic result so an agent can be handed it directly.
-
-    Agents hand each other typed envelopes; code blocks return QualityResult.
-    This is the adapter, so a failing lint or test run flows back into the
-    builder through exactly the same door an agent's report would — the ADW
-    script is the only thing that knows the difference.
-    """
-    return VerifyOutput(
-        status="success" if result.passed else "fail",
-        summary=(f"{what}: all {len(result.checks)} check(s) passed" if result.passed
-                 else f"{what}: {len(result.failures)} of {len(result.checks)} check(s) failed"),
-        artifacts=result.artifacts,
-        notes_for_next_agent=("" if result.passed else
-                              "Fix every failure below. The output is verbatim from the "
-                              "command — trust it over any summary."),
-        passed=result.passed,
-        failures=result.failures,
-    )
+    return single(test(run))
 
 
 def run_quality(run) -> QualityResult:
-    """Run every block and collect ALL failures — one pass tells you everything.
-
-    Ordering contract for the caller: a failing block does NOT fail the phase.
-    The runner did its job; the CODE is what failed. Hand this result to the
-    builder and let the bounded repair loop decide the run's fate.
-    """
-    blocks: list[Callable] = [
+    """Every block, in one pass. Add a block here when you add one above."""
+    return collect(run, [
         test,
         lint,
         typecheck,
         build,
-    ]
-    checks = [block(run) for block in blocks]
-    # A failure is the command, its exit code, and what it actually printed —
-    # everything a builder needs to repair without opening a log or being told
-    # what the error "means" by a parser that guessed.
-    failures = [
-        f"{check.name}: `{check.command}` exited {check.returncode}\n{check.output_tail}".rstrip()
-        for check in checks if not check.passed
-    ]
-    return QualityResult(
-        passed=not failures,
-        checks=checks,
-        failures=failures,
-        artifacts=[check.output_artifact for check in checks],
-    )
+    ])

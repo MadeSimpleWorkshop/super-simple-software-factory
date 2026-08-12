@@ -26,6 +26,10 @@ Extend `adws/adw_modules/` with new low-level logic.
 | `console.py` | the rich stdout reporter — every line printed is ALSO traced as a `log` event (`{message, level}`) so the terminal and the swim-lane UI tell the same story |
 | `git_helper.py` | branch, status, diff, commit — the raw plumbing `changes.py` composes |
 | `utils.py` | safe subprocess env, logging, `resolve_prompt` |
+| `quality_engine.py` | **how** a deterministic block runs: the subprocess, the `command.log` artifact, the `tool_call` trace event, and `collect` / `single` / `as_envelope` |
+| `quality.py` | **which** commands verify this repo — the argv per block, and which blocks `run_quality()` runs. The one module a repo owns |
+
+Those last two are one subject split along an upgrade seam, and the seam is the point. `install.py --force` overwrites `quality_engine.py` like any other module and never overwrites `quality.py`, so a fix to how a block runs reaches every stamped repo by copy while the argv intake wrote stay put. Put new machinery in the engine; put nothing there that names a command. The dependency runs one way — `quality.py` imports from `quality_engine`, never the reverse — and `as_envelope` is re-exported from `quality.py` so the ADWs' existing `quality.as_envelope` keeps resolving.
 
 ## Never `print()`
 

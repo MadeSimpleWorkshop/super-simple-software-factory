@@ -46,11 +46,12 @@ TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 # how you take a fix to it. That is the point of the flag; keep this list short
 # enough that it stays true.
 #
-# quality.py is the uncomfortable one: it mixes machinery (_run, run_tests) with
-# the four wired blocks, so holding it means machinery fixes never reach a
-# stamped repo by copy. Held anyway — a silent revert of the grader is worse
-# than a hand-applied patch — and --diff-owned is how you see what you are
-# missing. Splitting the blocks into their own file would end the compromise.
+# quality.py used to be the uncomfortable one: it mixed machinery with the four
+# wired blocks, so holding it meant machinery fixes never reached a stamped repo
+# by copy. That is fixed rather than tolerated now — the machinery moved to
+# quality_engine.py, which is NOT held and which --force updates like any other
+# module. What is left in quality.py is only what one repo can answer: which
+# argv, and which blocks run. --diff-owned still exists for the rest.
 OWNED = (
     "adws/adw_modules/quality.py",
     "adws/adw_sssf_config/sssf.config.yaml",

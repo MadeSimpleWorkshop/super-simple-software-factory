@@ -61,7 +61,9 @@ The report names each held file and whether the skill's template has moved on si
 
 `--diff-owned` then prints the upstream change for each `~`, as a unified diff against your file, so you can apply it by hand. **Nothing copies these**, so an upstream fix to a held file only reaches you when you carry it.
 
-`quality.py` is the uncomfortable one: it mixes machinery (`_run`, `run_tests`) with the four wired blocks, so holding it means machinery fixes reach a stamped repo only through `--diff-owned` and a hand edit. Held anyway — a silent revert of the grader an agent is judged by is worse than a patch you apply yourself.
+`quality.py` used to be the uncomfortable one, because it mixed machinery with the four wired blocks: holding it meant machinery fixes reached a stamped repo only through `--diff-owned` and a hand edit. That is now fixed rather than tolerated. The machinery — running an argv, capturing output, writing the artifact, tracing the event, assembling results — lives in `adws/adw_modules/quality_engine.py`, which is **not** held and which `--force` updates like any other module. What stays in `quality.py` is only what one repo can answer: which argv each block runs, and which blocks `run_quality()` includes.
+
+`quality.py` imports from `quality_engine`, never the reverse. An import back would make the machinery depend on the repo it exists to be independent of, and would be a cycle besides. `as_envelope` is re-exported from `quality.py` so ADW scripts keep reaching it as `quality.as_envelope`.
 
 `data_types.py` is **not** held. It is machinery, and `--force` reverts a local edit to it silently — which is why widening an enum there (`QualityArea`, `QualityOperation`) has to be done in the skill's template, not in the stamped copy.
 

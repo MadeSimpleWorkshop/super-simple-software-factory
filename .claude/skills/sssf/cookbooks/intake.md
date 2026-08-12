@@ -368,9 +368,9 @@ git commit -m "factory intake: wire quality blocks and ground write boundaries"
 
 The second `git add` is separate on purpose: a repo that never took the starter justfile has no such path, and a single `git add adws/ justfile` fails the whole pathspec and — chained with `&&` — silently skips the commit.
 
-Intake's edits live in stamped files, and `install.py` knows which ones. `quality.py`, `sssf.config.yaml`, `justfile` and `prompt_engineering/` are held back from `--force` — the three files this step just wrote are exactly the three it will not overwrite. Commit anyway: the guarantee is a list in `install.py`, and a file you add to intake's output that is *not* on that list gets reverted like any other stamped code.
+Intake's edits live in stamped files, and `install.py` knows which ones. `quality.py`, `sssf.config.yaml`, `justfile`, `prompt_engineering/` and the `adws/adw_*.py` chain scripts are held back from `--force` — the files this step just wrote are exactly the ones it will not overwrite. Commit anyway: the guarantee is a list in `install.py`, and a file you add to intake's output that is *not* on that list gets reverted like any other stamped code.
 
-The cost of being held is that upstream fixes stop arriving by copy. `install.py --diff-owned` prints what the skill's template changed in each held file so you can apply it by hand; `quality.py` in particular mixes machinery with your wiring, so machinery fixes reach you only that way. Run it after upgrading the skill.
+The cost of being held is that upstream fixes stop arriving by copy. `install.py --diff-owned` prints what the skill's template changed in each held file so you can apply it by hand. Run it after upgrading the skill. `quality.py` is the exception that no longer needs it: the machinery moved to `quality_engine.py`, which is not held, so a fix to how a block *runs* reaches you by `--force` and only your argv stay yours.
 
 ## Out of scope — deliberately
 
