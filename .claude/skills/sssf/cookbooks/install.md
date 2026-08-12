@@ -43,6 +43,11 @@ Four paths are **yours** once stamped, and `--force` holds them back rather than
 | `adws/adw_sssf_config/sssf.config.yaml` | intake Step 2, narrowing the roster to models you resolve |
 | `justfile` | a two-suite repo adding its own aggregate `test` target |
 | `adws/adw_data/prompt_engineering/` | you, tuning what each agent is told |
+| `adws/adw_*.py` | you, composing chains — pruning the starter twelve, retargeting the documenter, adding gates |
+
+That last row is the one that is easy to get wrong, and it is only `adws/adw_*.py` at that one level — not the `adw_modules/`, `adw_data/`, `adw_sssf_config/` directories that share the prefix. A chain script is *seeded* by the skill and *composed* by the repo, which is a different thing from machinery. Measured against a real stamped repo, holding only the first four rows still deleted three custom phases from one chain — a coverage floor, a browser e2e gate, and a visual-baseline gate, 52 lines across two commits — while dutifully holding the `quality.py` that still defined the `run_coverage` / `run_e2e` / `run_visual` those phases called. The functions survived with nothing calling them. The gates did not fail; they stopped existing, and the chain went on reporting success without them.
+
+`adws/adw_modules/` stays force-safe, `quality.py` excepted. That is the real machinery, and taking a fix to it is what the flag is for.
 
 This is not a nicety. Measured against a fully intaken repo, the old unconditional `--force` destroyed all three intake outputs in one run — `quality.py` back to echo placeholders, the narrowed roster back to a starter resolving **zero** models, the justfile's two-suite aggregates deleted — in order to deliver one wanted line of `.env.sample`. With nothing held, the flag had two modes and no third: without it nothing lands, because after the first install every file exists; with it everything reverts.
 

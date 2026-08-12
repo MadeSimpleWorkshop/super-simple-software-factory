@@ -58,6 +58,26 @@ OWNED = (
     "adws/adw_data/prompt_engineering/",
 )
 
+# The ADW chain scripts — `adws/adw_*.py`, and only at that one level, not the
+# adw_modules/ adw_data/ adw_sssf_config/ directories that share the prefix.
+#
+# These are seeded by the skill and composed by the repo, which is a different
+# thing from machinery. A chain is a sequence of phases chosen for one codebase:
+# repos prune the starter twelve, retarget the documenter's output directory, and
+# add gates of their own. Measured against a real stamped repo, --force with these
+# unheld deleted three custom phases from one chain — a coverage floor, a browser
+# e2e gate, and a visual-baseline gate, 52 lines and two commits of judgement —
+# while holding the quality.py that still defined run_coverage/run_e2e/run_visual.
+# The functions survived with nothing calling them, so the gates did not fail;
+# they stopped existing, and the chain went on reporting success without them.
+#
+# adw_modules/ stays force-safe, quality.py excepted. That is the real machinery
+# and taking a fix to it is what --force is for.
+def is_adw_script(rel: str) -> bool:
+    parts = rel.split("/")
+    return (len(parts) == 2 and parts[0] == "adws"
+            and parts[1].startswith("adw_") and parts[1].endswith(".py"))
+
 GITIGNORE_ENTRIES = [
     "adws/adw_data/sessions/",
     "adws/adw_data/sssf.db*",
@@ -72,6 +92,8 @@ GITIGNORE_ENTRIES = [
 
 
 def is_owned(rel: str) -> bool:
+    if is_adw_script(rel):
+        return True
     return any(rel == o or (o.endswith("/") and rel.startswith(o)) for o in OWNED)
 
 
