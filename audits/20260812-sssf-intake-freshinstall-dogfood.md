@@ -365,11 +365,74 @@ a non-interactive gate. **That was wrong** — vitest 4 detects a non-TTY stdout
 runs once, exiting 0 in ~5s. Measured, not assumed, and corrected in
 `scratchpad/BASELINE.md`. The real frontend trap was in CI, above.
 
+## Postscript — finding 4's fix, verified by execution
+
+Five of the seven fixes made in response to this audit were documentation-only and so
+were unverified by execution. The highest-value one to check was finding 4's: the new
+Step 1 clause that forbids `cd X && …` and names the directory-flag forms instead.
+Re-ran Step 1 against the same target, same scout, new prompt. Run `9d693b4f`,
+160.3s, 714,129 tokens, $0.1823.
+
+**The clause works.** Every command returned is one argv, runnable from the repo root.
+Not one `cd`.
+
+### Controlling for contamination
+
+The obvious trap: this target has already been through intake, and commit `4a33a7e`
+wrote a `justfile` with `go test -C backend ./...` and `npm --prefix frontend test`
+in it — the exact argv under test. A scout reading that file reports our own writing
+back to us, and `just test` proves nothing.
+
+The control is `.github/workflows/ci.yml`, which is baseline-only (`git log --
+.github/workflows/ci.yml` → `be3c532` alone). It expresses working directories with
+GitHub Actions' `defaults.run.working-directory` and bare commands, so the scout had to
+translate rather than transcribe:
+
+| CI, as written (not root-runnable) | Scout reported |
+|---|---|
+| `go test ./...` @ `working-directory: ./iotmadesimple/backend` | `go test -C backend ./...` |
+| `npm test -- --watchAll=false` @ `./iotmadesimple/frontend` | `npm --prefix frontend test -- --watchAll=false` |
+| `go build ./cmd/server` | `go build -C backend ./cmd/server` |
+| `npm run build` | `npm --prefix frontend run build` |
+
+It also dropped CI's stale `iotmadesimple/` path segment (see the repo-truth findings)
+rather than carrying it into the flag, which is judgement about the real layout and not
+mechanical substitution.
+
+Claims verified as facts, from the repo root, per Step 3:
+
+- `go test -C backend ./...` → exit 0, 7 packages `ok`, 9 `[no test files]`
+- `npm --prefix frontend test` → exit 0, `13 passed | 5 skipped (18)`, matching the
+  scout's reported count exactly
+- `npm --prefix frontend test -- --watchAll=false` → **exit 1**, vitest CAC option
+  parse error. The scout reported this command as broken and was right; it is CI's,
+  not one to wire.
+
+### The tracked-binary carve-out held
+
+Step 1's pre-flight (`git ls-files | xargs file | grep -i executable`) fires on this
+repo — `backend/server`, 17M Mach-O, tracked. Per the cookbook the prompt got an
+explicit "do NOT run any build command; this repo commits a build artifact" clause.
+The scout reported all four build commands from the manifests, ran none of them, and
+the phase passed with a clean change-set. That is the same repo, the same scout, and
+the same prompt shape that cost 288s and $0.14 to a `PermissionBreach` in finding 2 —
+the difference is one sentence.
+
+### New finding — re-running an intake step on an intaken repo reads back your own work
+
+Not a cookbook defect, but a trap for anyone verifying intake changes this way. Once
+Step 3 has wired `quality.py` and (in the two-suite case) added a task-runner target,
+the repo *contains* the answers Step 1 is being asked to derive. Any re-run must name
+which of its sources predate the intake, or it measures nothing. Here that was one
+file, established with `git log -- <path>`.
+
 ## Artifacts
 
 - Target repo: `scratchpad/dogfood-iotmadesimple`, commits `be3c532` (baseline) and
   `4a33a7e` (intake). Tree clean.
 - Baseline record: `scratchpad/BASELINE.md`
 - Runs: `e7b78266` (smoke, green), `19fd7b8e` (Step 1 scout, PermissionBreach),
-  `5d0b4e0c` (acceptance, `checks=1/3`)
-- Total spend across the dogfood: ~$0.16, ~589k tokens.
+  `5d0b4e0c` (acceptance, `checks=1/3`), `9d693b4f` (Step 1 re-run for the postscript,
+  green)
+- Total spend across the dogfood: ~$0.16, ~589k tokens; the postscript re-run added
+  $0.18 and 714k more.

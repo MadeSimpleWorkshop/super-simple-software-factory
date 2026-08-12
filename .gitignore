@@ -157,4 +157,12 @@ sssf.db*
 # demo app runtime (example branch)
 apps/inkwell/inkwell.db*
 
+# ─── Local-only working material ──────────────────────────
+# Deliberately untracked, not accidentally: `.council/runs` is per-run scratch from
+# the council skill, and `notes/` holds source material (video transcripts) that the
+# audits already quote whatever they needed from. Listed here so `git status` stays
+# readable and a `git add -A` cannot sweep them in.
+.council/
+notes/
+
 *.mov
