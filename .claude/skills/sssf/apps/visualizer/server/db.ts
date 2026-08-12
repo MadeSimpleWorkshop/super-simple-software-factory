@@ -48,6 +48,59 @@ export function resolveDbPath(argv: string[] = Bun.argv): string {
   return isAbsolute(raw) ? raw : resolve(process.cwd(), raw);
 }
 
+/**
+ * Open the trace db for reading, surviving the WAL cold start.
+ *
+ * Reading a WAL database requires its `-shm` shared-memory index, and
+ * `SQLITE_OPEN_READONLY` is not permitted to create one. The tracer removes
+ * `-shm`/`-wal` when the last ADW connection closes cleanly, so on a repo that
+ * is not mid-run they are simply absent — and the readonly connection dies with
+ * a bare `unable to open database file`, naming neither the WAL nor the file it
+ * actually could not create. That is the ordinary state of an idle repo, which
+ * meant `just obs` failed precisely when nothing was running: the first command
+ * a new operator types, against a db full of sessions they can see on disk.
+ *
+ * Two details make this worth a helper rather than a try around the open. bun
+ * defers the real file access, so `new Database(...)` and `PRAGMA busy_timeout`
+ * both succeed on a db that cannot be read — the throw lands on the first
+ * statement that touches a page. And an open-then-close read-write handle does
+ * not fix it, because a clean close removes the `-shm` again. The connection
+ * that creates the index has to be the one that keeps it.
+ *
+ * So: probe readonly, and only if that fails fall back to a read-write handle.
+ * The fallback is safe exactly when it is reached — a readonly open can only
+ * fail when no writer is attached, since a live ADW run leaves the `-shm` in
+ * place. Every query in this file is still a SELECT; the flag was the belt, and
+ * that has not changed.
+ */
+function openForReading(path: string): { db: Database; readonly: boolean } {
+  // The first statement that forces the WAL index open. Anything reading a page
+  // would do; this one is already wanted, and it is a no-op on a read handle.
+  const probe = (db: Database): Database => {
+    db.exec("PRAGMA busy_timeout = 5000");
+    db.exec("PRAGMA synchronous = NORMAL");
+    return db;
+  };
+
+  try {
+    return { db: probe(new Database(path, { readonly: true })), readonly: true };
+  } catch (readonlyError) {
+    try {
+      const db = probe(new Database(path, { readwrite: true }));
+      console.warn(
+        `[db] readonly open failed (${(readonlyError as Error).message}) — ` +
+          `no -shm alongside a wal database, which is how an idle repo looks. ` +
+          `Reopened read-write to build the index; queries are unchanged.`,
+      );
+      return { db, readonly: false };
+    } catch {
+      // The directory is genuinely not writable. Report the readonly failure,
+      // not the retry's — the first one names the real problem.
+      throw readonlyError;
+    }
+  }
+}
+
 export class SssfDb {
   readonly path: string;
   /**
@@ -58,6 +111,8 @@ export class SssfDb {
    */
   readonly sessionsDir: string;
   readonly journalMode: string;
+  /** False when the WAL cold start forced a read-write handle — see openForReading. */
+  readonly readonlyConnection: boolean;
   private readonly db: Database;
   /** Opened on first archive and kept; null until then. */
   private writer: Database | null = null;
@@ -74,13 +129,14 @@ export class SssfDb {
     }
     this.path = path;
     this.sessionsDir = resolve(dirname(path), "sessions");
-    this.db = new Database(path, { readonly: true });
+    // Takes the busy_timeout so a concurrent writer never turns into a failed
+    // request, and settles whether this handle ended up readonly.
+    const opened = openForReading(path);
+    this.db = opened.db;
+    this.readonlyConnection = opened.readonly;
 
-    // WAL is set by the tracer when it creates the db; a readonly connection
-    // cannot change it, so we assert rather than set, and always take the
-    // busy_timeout so a concurrent writer never turns into a failed request.
-    this.db.exec("PRAGMA busy_timeout = 5000");
-    this.db.exec("PRAGMA synchronous = NORMAL");
+    // WAL is set by the tracer when it creates the db; we assert rather than
+    // set, since a readonly connection cannot change it anyway.
     const mode = this.db
       .query<{ journal_mode: string }, []>("PRAGMA journal_mode")
       .get();
