@@ -142,9 +142,45 @@ class Quality:
     specs: dict[str, Spec] = field(default_factory=dict)
     blocks: list[str] = field(default_factory=list)
     refs: list[int] = field(default_factory=list)       # surviving `_placeholder` line numbers
-    placeholder_defined: bool = False
+    placeholder_defined: bool = False                   # def'd here OR imported — either resolves
+    placeholder_imported: bool = False                  # and it came in by import, not by def
     owner: dict[int, str] = field(default_factory=dict)  # line -> enclosing top-level function
     error: str = ""
+
+
+def read_blocks(run_quality: ast.FunctionDef | None) -> list[str]:
+    """The block names run_quality() runs, in order — in either shape it takes.
+
+    Two shapes, because the template has had both. Before the `quality_engine`
+    split it named the list — `blocks: list[Callable] = [...]`, then looped. After
+    it, the loop moved into `collect()` and the list became that call's second
+    argument, unnamed. Reading only the named form is how this check silently
+    stopped running against every repo stamped from the current template: not a
+    defect, not an error, just `COULD NOT RUN` at the bottom of a report whose
+    headline still said `0 defect(s)`.
+
+    That matters more than the two lines it costs. A blocked `blocks` check takes
+    the `test`-is-wired check and the colliding-artifact-name check with it, and
+    it demotes the artifact comparison to a bare directory listing — the three
+    findings this script exists to make.
+    """
+    if run_quality is None:
+        return []
+    for node in ast.walk(run_quality):
+        # `blocks = [...]` / `blocks: list[Callable] = [...]` — the named form.
+        targets = ([node.target] if isinstance(node, ast.AnnAssign)
+                   else node.targets if isinstance(node, ast.Assign) else [])
+        if any(isinstance(t, ast.Name) and t.id == "blocks" for t in targets):
+            value = node.value
+        # `collect(run, [...])`, keyword or positional — the current form.
+        elif isinstance(node, ast.Call) and _callee(node.func) == "collect":
+            value = next((kw.value for kw in node.keywords if kw.arg == "blocks"),
+                         node.args[1] if len(node.args) > 1 else None)
+        else:
+            continue
+        if isinstance(value, ast.List):
+            return [e.id for e in value.elts if isinstance(e, ast.Name)]
+    return []
 
 
 def read_quality(path: Path) -> Quality:
@@ -159,7 +195,17 @@ def read_quality(path: Path) -> Quality:
 
     # `_placeholder` through Name nodes, not text. A docstring mentioning it is
     # not a reference; `argv = _placeholder("test")` with any spacing is.
+    #
+    # "Defined" has to mean *resolvable*, not *def'd here*. Since the
+    # `quality_engine` split it arrives by `from .quality_engine import
+    # _placeholder`, and reading only for a FunctionDef made a freshly stamped
+    # quality.py report "this file raises NameError" — a DEFECT about the one
+    # file intake is read against, stated with certainty, and false. An import is
+    # not a Name node, so it adds no reference of its own.
     placeholder_def = funcs.get("_placeholder")
+    imported = any(alias.name == "_placeholder" or alias.asname == "_placeholder"
+                   for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom))
+                   for alias in node.names)
     inside_def = {id(n) for n in ast.walk(placeholder_def)} if placeholder_def else set()
     refs = sorted(n.lineno for n in ast.walk(tree)
                   if isinstance(n, ast.Name) and n.id == "_placeholder"
@@ -182,19 +228,9 @@ def read_quality(path: Path) -> Quality:
             specs[fname] = spec
             break
 
-    blocks: list[str] = []
-    run_quality = funcs.get("run_quality")
-    if run_quality:
-        for node in ast.walk(run_quality):
-            targets = ([node.target] if isinstance(node, ast.AnnAssign)
-                       else node.targets if isinstance(node, ast.Assign) else [])
-            if any(isinstance(t, ast.Name) and t.id == "blocks" for t in targets):
-                if isinstance(node.value, ast.List):
-                    blocks = [e.id for e in node.value.elts if isinstance(e, ast.Name)]
-                break
-
-    return Quality(specs=specs, blocks=blocks, refs=refs,
-                   placeholder_defined=placeholder_def is not None, owner=owner)
+    return Quality(specs=specs, blocks=read_blocks(funcs.get("run_quality")), refs=refs,
+                   placeholder_defined=placeholder_def is not None or imported,
+                   placeholder_imported=imported and placeholder_def is None, owner=owner)
 
 
 def check_placeholders(q: Quality, rel: str) -> Section:
@@ -208,6 +244,12 @@ def check_placeholders(q: Quality, rel: str) -> Section:
         if not q.placeholder_defined:
             section.add(DEFECT, rel,
                         "and `_placeholder` is no longer defined — this file raises NameError")
+    elif q.placeholder_imported:
+        # Wired, and the import is now unused. Left deliberately as `ok`, not a
+        # note: the template carries `# noqa: F401` on that line, so no linter
+        # will ever mention it, and it costs nothing.
+        section.add(OK, rel, "no `_placeholder` reference survives — every block is wired "
+                             "(the `quality_engine` import of it is now unused, which is fine)")
     else:
         section.add(OK, rel, "no `_placeholder` reference survives"
                              + ("" if q.placeholder_defined else " (and the dead helper is gone)"))
@@ -262,7 +304,9 @@ def check_blocks(q: Quality, rel: str) -> Section:
     section = Section("blocks", rel)
     specs, blocks = q.specs, q.blocks
     if not blocks:
-        section.blocked = "no `blocks = [...]` list literal found in run_quality()"
+        section.blocked = ("run_quality() names no block list literal — neither "
+                           "`collect(run, [...])` nor `blocks = [...]`. If it builds "
+                           "the list at runtime, nothing here can read it")
         return section
 
     for name in blocks:
