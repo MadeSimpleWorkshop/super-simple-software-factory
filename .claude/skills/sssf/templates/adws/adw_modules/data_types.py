@@ -130,7 +130,15 @@ class DocumentOutput(EnvelopeBase):
 
 # ── Deterministic quality blocks ─────────────────────────────────────────────
 
-QualityArea = Literal["frontend", "backend"]
+# "repo" is for a block that spans the others. It exists because the intake
+# cookbook REQUIRES such a block: `run_tests()` resolves the suite by calling
+# `test(run)`, which returns one result from one argv, so a repo whose suites are
+# two commands in two languages must wire `test` to an aggregate or accept a
+# repair loop that verifies half of it. With only frontend|backend that mandatory
+# block had no honest label, and every full-stack repo following the rule
+# correctly wrote a false one. Reach for it only when a block genuinely covers
+# more than one area — a single-area block should still say which.
+QualityArea = Literal["frontend", "backend", "repo"]
 QualityOperation = Literal["lint", "typecheck", "build", "test"]
 
 

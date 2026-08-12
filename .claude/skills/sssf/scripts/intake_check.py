@@ -398,6 +398,70 @@ def check_artifacts(repo: Path, data_dir: str, adw_id: str, q: Quality) -> Secti
     return section
 
 
+# ── exit codes ───────────────────────────────────────────────────────────────
+
+def check_exits(repo: Path, data_dir: str, adw_id: str) -> Section:
+    """Step 7's FIRST check: did the acceptance run actually pass?
+
+    Everything else here inspects the wiring. This reads the result. `_run` writes
+    `exit: {returncode}` as the second line of every command.log, so a red block is
+    a mechanical fact sitting in the artifact — not a judgement call, and not
+    something to leave to an operator reading a wall of green `ok` lines.
+
+    Without it the script reports `0 defect(s)` and exits 0 on a run where two of
+    three blocks failed and `adw_quality.py` raised, which is exactly what someone
+    in a hurry treats as a passed intake.
+    """
+    quality_dir = repo / data_dir / "sessions" / adw_id / "context_handoff" / "quality"
+    section = Section("exit codes", str(quality_dir.relative_to(repo)))
+
+    if not adw_id:
+        section.blocked = "no --adw-id, so there is no acceptance run to read"
+        return section
+    if not quality_dir.is_dir():
+        section.blocked = "no quality artifacts for this adw_id — see the artifacts check"
+        return section
+
+    by_seq: dict[str, list[Path]] = {}
+    for entry in sorted(quality_dir.iterdir()):
+        if entry.is_dir():
+            by_seq.setdefault(entry.name.partition("_")[0], []).append(entry)
+    if not by_seq:
+        section.blocked = "the quality directory is empty — see the artifacts check"
+        return section
+
+    # Same sequence choice as check_artifacts: the last one is this quality phase.
+    for block_dir in by_seq[max(by_seq)]:
+        name = block_dir.name.partition("_")[2]
+        log = block_dir / "command.log"
+        if not log.is_file():
+            section.add(DEFECT, name, f"no command.log in {block_dir.name} — the block wrote "
+                                      f"a directory but never ran")
+            continue
+        code = None
+        for line in log.read_text(errors="replace").splitlines()[:5]:
+            if line.startswith("exit:"):
+                code = line.partition(":")[2].strip()
+                break
+        if code is None:
+            section.add(DEFECT, name, f"{block_dir.name}/command.log has no `exit:` line — "
+                                      f"_run always writes one, so this log was not written by it")
+        elif code == "0":
+            section.add(OK, name, "exit 0")
+        elif code == "124":
+            section.add(DEFECT, name, "exit 124 — TIMED OUT, not a test failure. Raise "
+                                      "`timeout_seconds` on this block and measure it again")
+        elif code == "127":
+            section.add(DEFECT, name, "exit 127 — the binary was not found. Check argv[0] "
+                                      "resolves in the operator's environment")
+        else:
+            section.add(DEFECT, name, f"exit {code} — this block FAILED, so the acceptance run "
+                                      f"did not pass. Whether that is a fact about the repo or a "
+                                      f"mistake in the wiring is yours to say; either way Step 7 "
+                                      f"is not satisfied until you have said which, in the report")
+    return section
+
+
 # ── roster ───────────────────────────────────────────────────────────────────
 
 def check_models(repo: Path, config: str) -> Section:
@@ -518,6 +582,7 @@ def main() -> int:
         pass
 
     sections.append(check_artifacts(repo, data_dir, args.adw_id, q))
+    sections.append(check_exits(repo, data_dir, args.adw_id))
     if not args.no_models:
         sections.append(check_models(repo, args.config))
 

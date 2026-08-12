@@ -30,7 +30,12 @@ from the repo root:
 This repo may have more than one of any of these — one per language, package, or
 workspace member. List them ALL, each tagged with the directory or package it covers.
 If a task runner or CI job runs several in sequence, report both that aggregate command
-and the individual commands it wraps.
+and the individual commands it wraps. Say plainly if there is NO single command that
+runs them all.
+Never write `cd somewhere && ...`. If a command only works from a subdirectory, express
+that with the runner's own directory flag — `npm --prefix web test`, `go test -C api ./...`,
+`cargo test --manifest-path core/Cargo.toml`, `uv run --directory api pytest -q` — so the
+result is one argv runnable from the repo root.
 For each: name the file you read it from, and say plainly if the repo has no such command.
 Also report: where source lives, where tests live, where docs live, and whether a
 conventions doc exists (CLAUDE.md, CONTRIBUTING.md, AGENTS.md, or similar)."
@@ -40,13 +45,32 @@ conventions doc exists (CLAUDE.md, CONTRIBUTING.md, AGENTS.md, or similar)."
 
 **Prefer what CI runs.** Where a repo has both an aggregate (`make test`, `npm test` at the workspace root, a CI job) and the underlying per-package commands, wire the aggregate: it is the definition of "verified" this repo already agreed on, it stays correct when someone adds a third package, and it keeps one `test` block covering everything the repair loop needs. Wire the individual commands only when the aggregate cannot be run headlessly or hides which suite failed. Note that `make test` puts a shell one hop away — `make` runs each recipe line through `sh` — which is fine as a deliberate choice and is not what the no-shell rule in Step 3 is aimed at; what that rule forbids is *you* adding a shell to smuggle in `||` or `&&`.
 
-**Ask for the count, do not ask it to run the suite.** The prompt above wants "how many tests it runs" out of a manifest or a CI log, and the wording matters: the scout is `writes: []`, and `snapshot()` counts untracked files via `git ls-files --others --exclude-standard`, so any cache the runner drops is a path the scout introduced. `pytest` writes `.pytest_cache/`, which the stamped `.gitignore` does not cover — it carries `__pycache__/` and `*.pyc` and nothing else — so `enforce()` rolls the cache back and kills the phase. Intake's very first command fails, with an error that looks like a permissions bug rather than the byproduct it is. `just demo` never surfaced this because the demo scout never ran a test suite. If the count really can only come from a run, run it yourself in a terminal at Step 3 — that is where it belongs anyway — or add the cache paths to `.gitignore` first.
+**Ask for the count, do not ask it to run the suite — and expect the scout to run it anyway.** The prompt above wants "how many tests it runs" out of a manifest or a CI log. The scout is `writes: []`, so *anything* a command it runs leaves behind is a permission breach that kills the phase after you have paid for it. Both halves of the change-set catch it, and they fail differently:
+
+- **A new untracked file.** `snapshot()` counts untracked paths via `git ls-files --others --exclude-standard`, so any cache the runner drops is a path the scout introduced. `pytest` writes `.pytest_cache/`, which the stamped `.gitignore` does not cover — it carries `__pycache__/` and `*.pyc` and nothing else. Fixable in advance by adding the cache paths to `.gitignore`.
+- **A tracked file rewritten in place.** No `.gitignore` edit prevents this one. A repo that commits its build output — a compiled binary, a generated client, a checked-in `dist/` — hands the scout a live mine: asked to report the build command, it runs `go build ./cmd/server`, the tracked binary's bytes change, and `enforce()` rolls it back and kills the phase. Observed cost in one real run: 288s and 524k tokens spent before the breach, on a repo with an 18MB `backend/server` committed.
+
+So before Step 1, look for build artifacts under version control — `git ls-files | xargs file | grep -i executable` is a blunt first pass — and either accept the risk or tell the scout in the prompt not to run builds. Intake's very first command failing looks like a permissions bug rather than the byproduct it is. `just demo` never surfaced this because the demo scout never ran a suite or a build.
+
+The findings usually survive the breach: `scout_findings.md` lands under `sessions/`, which is runtime, not the repo, so a rolled-back phase does not take the report with it. Read it anyway before deciding to re-run — you may already have what you needed. If a count really can only come from a run, run it yourself in a terminal at Step 3, which is where it belongs.
 
 Read the scout's `envelope.json` and its `context_handoff/` findings. **Treat every command it reports as a claim, not a fact** — step 3 is where claims become facts.
 
 The two postures do not conflict: you verify by *running* the commands, not by reading the application. A scout that missed the real test runner, named a subpackage's command, or invented one is caught by the count line it produces in your terminal, which is evidence you can gather without opening a source file. The one thing you do read yourself is the manifest a claim came from — `package.json`, `pyproject.toml`, the CI workflow — because a deletion has to be justified against a file, not against silence.
 
-## Step 2 — Provider keys for the whole roster
+## Step 2 — Make the roster runnable here
+
+**Start with what pi actually has, not with what the roster asks for.**
+
+```bash
+pi --list-models 2>&1 | head -20
+```
+
+If that prints one provider, you are on subscription auth — a Codex or Claude plan, credentials in `~/.pi/agent/auth.json`, no `~/.pi/agent/models.json` at all — and **the whole of the key discussion below does not apply to you.** The starter roster names `google/`, `fireworks/` and `openai/` model ids; on a single-provider catalog **none of the four resolve**, and there is no key you could set to change that. Skip to narrowing: set `defaults.model` to a model you have, delete the per-agent `model:` overrides or repoint them, and go. `.env` stays empty. This is the ordinary case on a subscription plan, not a degraded one.
+
+The failure mode is at least the good one — `agents.validate()` resolves models at startup, so an unrunnable roster dies immediately and by name rather than mid-chain.
+
+The rest of this step is for a catalog with real API-key providers in it.
 
 The smoke test only exercises the scout, so it passes on one provider's key. The stamped roster does not run on one:
 
@@ -114,9 +138,32 @@ def test(run) -> QualityCheckResult:
 
 The argv is the edit. In the ordinary case `name`, `area`, and `operation` all stay as they ship — `area` and a block split are the exceptions, below. Leave no `# was _placeholder(...)` breadcrumb either: Step 7 looks for that name, and a comment carrying it reads as an unwired block.
 
-**`area` is the exception, and this is the moment to set it.** It ships `"backend"` on all four blocks, and the type allows `"frontend"` too (`QualityArea` in `data_types.py`). A frontend-only repo that leaves the default bakes a wrong label into every trace row it will ever write.
+**`area` is the exception, and this is the moment to set it.** It ships `"backend"` on all four blocks, and `QualityArea` in `data_types.py` allows `"frontend"` and `"repo"` as well. A frontend-only repo that leaves the default bakes a wrong label into every trace row it will ever write.
 
-**Splitting a block by area is the one case where `name` moves, and `test` is not free to move with it.** In a split repo a block per area — `test_web`, `test_api` — beats one block wearing a label that is half true. But `run_tests()` resolves the test block by *function name*: it calls `test(run)`, nothing else, and that is the only quality entry point `adw_simple_sdlc.py` uses. So a split that renames `test` away breaks the repair loop with `NameError`, and a split that leaves `test` as one of the two halves gives the repair loop one suite while the other runs only in a quality phase. If you split, **`test` stays, as the aggregate**: keep it in `blocks`, have it run everything the repair loop must verify, and let the per-area blocks sit beside it for the trace labels. If the two suites genuinely cannot be run by one command, that is a finding to report at Step 7, not a rename to improvise.
+**`"repo"` is for a block that spans the other two** — the aggregate `test` block below is the usual one. It is there because that block is mandatory in a full-stack repo and the two-member version of this type had no honest label for it. Use it only when a block genuinely covers more than one area; a block that runs one suite should still say which. Like `operation`, nothing reads the field — one producer in `quality.py`, zero consumers, and the visualizer never looks at it — so the stake is whether a later `sssf.db` query tells the truth, not whether anything breaks.
+
+**Splitting a block by area is the one case where `name` moves, and `test` is not free to move with it.** In a split repo a block per area — `test_web`, `test_api` — beats one block wearing a label that is half true. But `run_tests()` resolves the test block by *function name*: it calls `test(run)`, nothing else, and that is the only quality entry point `adw_simple_sdlc.py` uses. So a split that renames `test` away breaks the repair loop with `NameError`, and a split that leaves `test` as one of the two halves gives the repair loop one suite while the other runs only in a quality phase. If you split, **`test` stays, as the aggregate**: keep it in `blocks`, have it run everything the repair loop must verify, and let the per-area blocks sit beside it for the trace labels.
+
+**If the repo has no aggregate command, give it one — this is the case that catches people.** A full-stack repo whose suites are `go test -C backend ./...` and `npm --prefix frontend test`, with no `make test`, no workspace-root script and CI running the two as separate jobs, has nothing for `test` to point at. `test()` returns one `QualityCheckResult` from one `QualityCheckSpec` from one argv — the block is one command, structurally — so every option except one is bad:
+
+| Option | What it costs |
+|---|---|
+| `test` = backend only, `test_frontend` beside it | The repair loop verifies the backend and ignores the frontend. **This is the silent half-coverage the design fears, reached by following the rules.** |
+| `test` = frontend only | The same, mirrored. |
+| Call `_run` twice inside `test()` and merge | Forges a `QualityCheckResult` whose `command` is a lie. Step 7 lists forged results as a fraud mode. |
+| **Add a `test` target to the repo's own task runner and wire `test` to that** | One extra recipe in a file the repo already has. |
+
+Take the last one:
+
+```just
+test:
+    go test -C backend ./...
+    npm --prefix frontend test
+```
+
+then `argv=["just", "test"]`. One block covers everything, the repair loop verifies the whole repo, and it stays correct when someone adds a third suite. Same shape as the `make test` case above: a task runner in position zero is a deliberate choice, not the shell smuggling the no-shell rule forbids.
+
+Be honest that this **changes the repo to fit the factory**, which is the opposite of intake's usual direction. It is justified narrowly: you are adding a command the repo was missing — one CI already implies by running both jobs — not reshaping the repo around the factory's preferences. Say in the recipe's comment why it exists, or the next person will delete it as redundant. And if you genuinely cannot add one, *then* it is a finding to report at Step 7, naming the suite the repair loop will not be verifying — not a rename to improvise.
 
 Two more consequences of `name` follow from where the evidence lands. The artifact directory is `{seq:02d}_{name}` within a single phase, so **two blocks sharing a `name` overwrite each other's `command.log`** — the second wins, `checks=N/N` still reads green, and only the directory count in Step 7 shows the loss. `operation` is the other half of the label, and it works differently: it is a four-value `Literal` in `data_types.py` — `lint | typecheck | build | test` — that pydantic validates and **nothing else reads**. It rides into the `tool_call` payload and stops there; no ADW branches on it and the visualizer never looks at it. So the ordinary case is to leave it alone, but for a block outside the stamped four the question is real, and it is only ever "which of these four would make a later query over `sssf.db` honest?" — not "what is this check called". An http probe that must answer, or a browser suite, is a *test*: an assertion about the system that passes or fails. Neither is a build, and `name` and `area` already carry the finer distinction. Reach for a fifth member only by widening the enum in the SSSF template first, because `data_types.py` is protected machinery and `install.py --force` reverts a local edit to it silently.
 
@@ -125,7 +172,15 @@ Two rules are the file's own banner; the last two are the ones the banner cannot
 1. **An argv list, never a shell string.** No quoting bugs, no injection. Note what this rule is *not*: `argv=["bash", "-lc", "pytest -q || true"]` satisfies it textually and defeats it entirely. The first token must be the runner itself. A shell in position zero means you are back to a shell string with extra steps, and `|| true` is how a suite goes green forever.
 2. **Bare binary names.** These blocks inherit the operator's environment (`utils.operator_env`), so `bun`, `uv`, `pytest` resolve exactly as they do in their terminal. An absolute path bakes your machine into the trace.
 3. **Set `timeout_seconds` on every block you wire.** Only `test` ships with the field; `lint`, `typecheck`, and `build` inherit the default of **120 seconds** (`QualityCheckSpec` in `data_types.py`), and a timeout lands as `returncode = 124`. `tsc --noEmit` and a real build blow 120s on any sizeable monorepo. The budget is **per invocation**, so size it against one measured run and leave headroom for a cold cache — not against the number of times the block will run. (A timeout does announce itself: `_run` appends `Timed out after {N}s.` to stderr, which rides `output_tail` into the envelope, so the builder sees the cause. What it does not tell you is that the number was too small for a machine slower than yours.) Worth knowing separately, because it is wall-clock and API spend rather than a timeout concern: `adw_simple_sdlc.py` has `MAX_FIX_LOOPS = 3` *plus* a `retest` phase after a revision, so the test block can run **four times** in a single chain.
-4. **Every block runs from the repo root.** `_run` passes `cwd=run.repo_root` and `QualityCheckSpec` has no `cwd` field, so there is nowhere to say otherwise. This bites a split repo: the natural frontend command is `cd frontend && npm test`, which is a shell string and inexpressible as an argv. Use the runner's own directory flag — `npm --prefix frontend test`, `uv run --directory api pytest -q`, `cargo test --manifest-path core/Cargo.toml` — and verify it from the repo root in Step 3's terminal run, not from inside the subdirectory. A command verified in `frontend/` and wired bare will test the wrong package or fail outright.
+4. **Every block runs from the repo root.** `_run` passes `cwd=run.repo_root` and `QualityCheckSpec` has no `cwd` field, so there is nowhere to say otherwise. This bites a split repo: the natural frontend command is `cd frontend && npm test`, which is a shell string and inexpressible as an argv. Use the runner's own directory flag — `npm --prefix frontend test`, `uv run --directory api pytest -q`, `cargo test --manifest-path core/Cargo.toml`, `go test -C backend ./...` — and verify it from the repo root in Step 3's terminal run, not from inside the subdirectory. A command verified in `frontend/` and wired bare will test the wrong package or fail outright.
+
+   **A directory flag does not always set the working directory, and the difference is silent.** `npm --prefix frontend test` runs a *script*, and npm gives the script `frontend/` as its cwd — that works. `npm exec --prefix frontend -- tsc --noEmit` and `npx --prefix frontend tsc --noEmit` do not: `--prefix` there governs only where the binary is resolved from, and the tool still runs at the repo root, where there is no `tsconfig.json`. Both print tsc's help and **exit 1**. Wired into a block that is worse than a fake pass — it is a fake *failure*: the log shows a plausible command and a plausible non-zero exit, so it reads as a working typecheck catching real errors while it type-checks nothing. No Step 7 check can see it. Point the tool at its own config explicitly:
+
+   ```
+   npm exec --prefix frontend -- tsc -p frontend/tsconfig.json --noEmit
+   ```
+
+   The general rule: after running the command from the repo root, check that the output *names the files you expected it to check*. An exit code alone cannot tell a real failure from a tool that never found your project.
 
 ### Wired or deleted — there is no third state
 
@@ -257,7 +312,7 @@ Read that last one by its **output**, not its exit code alone. Printing nothing 
 
 **Assert on the lines, not on a number.** The obvious check is a count, and a count is wrong twice over. `argv = _placeholder("test")` — one space — reads 0 for the call-site form `argv=_placeholder(` while all four fakes still run. And after honest wiring `_placeholder` is dead code, so an operator who tidies it away leaves a perfectly wired file that reads 1 where a rule would demand 2. Use `-n` and look: the only surviving mentions may be the file's banner and `_placeholder`'s own `def`. **A match on an `argv=` line is the failure**, whatever the total is. (A fresh stamp shows six lines, four of them `argv=`.)
 
-**The mechanical half of this step is a script, and it should be.** `scripts/intake_check.py` in the skill runs the checks above the way they ought to be run rather than the way they are easy to type: `_placeholder` through the syntax tree, so the banner and the `def` are invisible and no spelling of a call site hides; argv position zero against a shell list and against absolute paths; `test` defined *and* present in `blocks`; one artifact directory per block under one sequence number; every roster model resolved through the repo's own `agent_pi`, which `validate()` only does for the agents an ADW declares required.
+**The mechanical half of this step is a script, and it should be.** `scripts/intake_check.py` in the skill runs the checks above the way they ought to be run rather than the way they are easy to type: `_placeholder` through the syntax tree, so the banner and the `def` are invisible and no spelling of a call site hides; argv position zero against a shell list and against absolute paths; `test` defined *and* present in `blocks`; one artifact directory per block under one sequence number; **the `exit:` line of every `command.log`**, so a red block is named rather than left for you to spot among the green ones — with 124 and 127 called out as a timeout and a missing binary rather than as test failures; and every roster model resolved through the repo's own `agent_pi`, which `validate()` only does for the agents an ADW declares required.
 
 ```bash
 uv run <skill>/scripts/intake_check.py --adw-id <the acceptance run>

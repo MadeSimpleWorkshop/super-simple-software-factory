@@ -136,7 +136,14 @@ def _run(spec: QualityCheckSpec, run) -> QualityCheckResult:
 # Replace every argv below. See the banner at the top of this file.
 
 def test(run) -> QualityCheckResult:
-    """Run the project's test suite. The highest-value block to wire up first."""
+    """Run the project's test suite. The highest-value block to wire up first.
+
+    This block is ONE command: `run_tests()` calls `test(run)`, which returns one
+    result from one argv. If this repo has more than one suite, this block must run
+    all of them or the repair loop verifies only the part it names — so wire it to
+    an aggregate (`make test`, `just test`, a workspace-root script), and if the repo
+    has none, add one. Set `area="repo"` when it spans front and back.
+    """
     return _run(QualityCheckSpec(
         name="test",
         area="backend",
