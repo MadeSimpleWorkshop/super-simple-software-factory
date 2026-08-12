@@ -147,6 +147,19 @@ Do both or neither. Delete the function alone and the next quality run dies with
 
 **`test` is the one block you may not delete.** The other three run only in a quality phase. `test` runs in the repair loop: `adw_simple_sdlc.py` calls `quality.run_tests()` — which is the `test` block *alone*, not `run_quality()` — once per fix iteration and again in `retest`. A deleted or fake `test` block does not just weaken acceptance; it makes the builder's repair loop verify nothing, three times, and then declare success. If this repo genuinely has no test command, that is the headline finding of intake, not a row in a table.
 
+### Four blocks is a floor, not a ceiling
+
+The stamped four are the checks nearly every repo has. A repo that verifies itself more thoroughly should say so, and adding a block is ordinary intake work: write the function, run its command first like any other, and decide where it belongs. Browser end-to-end suites, coverage floors, mutation scores, a contract test against a running service, an http probe that the thing actually boots — all of these are legitimate blocks, and a factory that pretends they do not exist is verifying less than the repo does.
+
+**But `blocks` is a latency budget, not a completeness list.** Everything in `run_quality()`'s `blocks` also runs in the repair loop, up to four times per chain. Put an instrumented coverage run or a browser suite in there and every fix iteration pays for it, which is how a chain that should take ten minutes takes an hour and burns its token budget waiting. The rule that falls out:
+
+- **In `blocks`:** the fast, deterministic checks a builder needs in order to repair — the suite, the linter, the typechecker, the build. These answer "is the code broken?" and they answer it in seconds.
+- **In a dedicated phase:** anything slow, anything that needs a server or a browser, anything measuring a *floor* rather than a fact. These answer "is the change good enough to ship?", which is a question worth asking once, not four times.
+
+A repo splitting its suite this way ends up with a fast `test` block wired into `blocks` and a separate `coverage` block — same runner, coverage instrumentation off in one and on in the other — invoked from a quality-and-commit chain instead. The docstring on the fast one should say *why* it skips the instrumentation, or the next person will "fix" the inconsistency and quietly quadruple the repair loop's cost.
+
+Wire the extra blocks after the four, once the four are green. They are the part most likely to need a second pass, and you do not want their failures tangled with the basic wiring.
+
 ### Do not make this config-driven
 
 The temptation at this step is a `quality:` section in `sssf.config.yaml` that `quality.py` interprets. That is hard rule 11's config-driven mini-interpreter, and it is off limits. Commands stay as argv lists in Python, where they are read by anyone who can read Python and nobody has to learn a notation first.
@@ -176,6 +189,10 @@ grep -rn "app_docs" adws/
 
 Then add this repo's own no-go paths to `defaults.protected_files`. The starter list protects the factory from its agents; it knows nothing about what else in your repo must not be casually rewritten.
 
+**Start with the graders, and look for them in every format.** The starter list protects the machinery that decides whether an agent's work passed. This repo has its own, and they are rarely all in one place: the CI workflow, the file holding the coverage thresholds, the lint rules, the typechecker's strictness settings, the manifest whose script names every quality block invokes. An agent that can edit any of those can make a failing change pass without changing the change.
+
+The category is wider than "config files", and the widest case is the one people miss: **a stored expected-output is a grader.** A visual-regression baseline is a grader stored as a PNG. A snapshot test's `.snap` file is a grader stored as text. An approved-output fixture is a grader stored as JSON. An agent that can rewrite one of those makes any regression pass by re-recording what "expected" means — the same move as loosening a coverage threshold, and much harder to catch in review, because the diff looks like a binary blob or a wall of generated text rather than a weakened rule. Updating a baseline is an engineer's decision taken with eyes on the image; put those paths in `protected_files` and re-record them by hand.
+
 **Protect what an agent must never *need* to touch — not merely what you would rather it left alone.** The builder has no `writes:` key, so `protected_files` is the one thing that binds it, and a path the builder legitimately mutates does not become safe by being listed; it becomes a breach. Lockfiles are the trap: protect `package-lock.json` or `uv.lock` and every dependency-adding task dies mid-chain, after the builder has already spent its tokens — and it dies badly, because `_roll_back` restores the lockfile with `git checkout` while gitignored `node_modules/` keeps the install, leaving a tree that is inconsistent as well as red. Migrations are the same shape: any schema-touching feature needs one. Both belong in **review**, where a human reads the diff, not in `protected_files`, where the phase just fails. Good candidates are the paths no task should ever legitimately produce — vendored trees, generated clients regenerated by a separate command, CI workflow files, and anything whose provenance is a tool rather than an author.
 
 **Two things `protected_files` cannot do.** Both are visible in `permissions.permitted()`, which answers in a fixed order — session runtime, then the agent's own `writes:`, then `protected_files`:
@@ -187,13 +204,19 @@ Do add `adws/adw_data/prompt_engineering/` and `adws/adw_data/harness_engineerin
 
 ## Step 5 — Point the prompts at this repo's conventions
 
-If the scout found a conventions doc, name it in the system prompts of the agents that must respect it — `adws/adw_data/prompt_engineering/{planner,builder,reviewer}/system.md`:
+If the scout found a conventions doc, name it in the system prompts of the agents that must respect it — `adws/adw_data/prompt_engineering/{planner,builder,reviewer,documenter,scout}/system.md`:
 
 ```markdown
 - This repo's conventions are in `CLAUDE.md`. Read it before you plan; it outranks your defaults.
 ```
 
 That is **grounding, not rubric-writing**: you are pointing agents at a fact that already exists. Rewriting plan-quality standards or reviewer standards is not intake work — you have no traces yet, so any retuning is a guess. Do it after real runs, from what the traces show (`update_config.md`).
+
+**Expect this step to be bigger than one line, and do not mistake its size for rubric-writing.** A repo that has written its conventions down usually has several documents doing different jobs, and the agents need the hierarchy, not just the filenames: which document is *binding*, which fixes the domain vocabulary, which records decisions already taken and must not be silently reopened, and which is the short version for someone in a hurry. A thorough grounding pass triples the length of a system prompt, and all of it is still grounding — restating what the repo already decided so an agent does not have to rediscover it, or worse, invent a plausible alternative.
+
+The line between the two is **where the standard came from**, not how much you wrote. Telling the reviewer that `docs/coding-standards.md` is binding and that this repo treats `any` as a review-blocking defect is grounding, because the repo said so first. Deciding on your own that the reviewer should weigh naming over test coverage is a rubric, and you have no traces to justify it. Quote the repo; do not legislate for it.
+
+Not every agent needs the same grounding. The scout needs to know where things live and what the vocabulary is; the planner and builder need the binding contract and the constraints that are non-negotiable; the reviewer needs the specific defects this repo has decided it will not ship; the documenter needs the vocabulary and where write-ups belong. Give each one what its job requires and nothing more — a system prompt padded with context an agent never uses is cost on every single call.
 
 ## Step 6 — Confirm the recipes exist
 
@@ -206,6 +229,14 @@ just --list
 `demo`, `sessions`, `phases`, `tail`, `procs`, and `obs` should be there. If they are not, merge `templates/justfile` from the skill into your existing one by hand. (`just rosters` and `just kill` are not in the starter set — `run_adw.md` mentions them, and they live on the example branch.)
 
 Two things this check does not tell you. `just` may simply not be installed — a Makefile shop plausibly lacks it, and `command not found` here is a note for the engineer, not a failure of intake. And a name is not a body: a repo that already had a `justfile` with its own `demo` recipe passes this check while `just demo` does something entirely unrelated. If the justfile was pre-existing, read the recipes you are about to tell people to run.
+
+**`obs` is the one recipe whose body depends on where the skill lives**, so give it a real test rather than a name check:
+
+```bash
+just --evaluate viz     # must print a directory that exists
+```
+
+The visualizer ships with the *skill*, not with the repo, so a project-scoped install puts it under `.claude/skills/` and a user-scoped one under `~/.claude/skills/`. The starter recipe resolves both and falls back to `SSSF_VIZ`, but a justfile stamped before that fix hardcodes the project path — which works in the repo the skill was first written in and is broken in every repo since, because the second install onward is normally user-scoped. If `viz` is not defined at all, that justfile predates the fix: take the `viz` assignment and the `obs` recipe from `templates/justfile`.
 
 ## Step 7 — Acceptance: prove it, do not claim it
 
@@ -225,6 +256,27 @@ Read that last one by its **output**, not its exit code alone. Printing nothing 
 **Use a fresh `adw_id` for the acceptance run.** The command above mints one, so the naive flow is safe — but joining an existing session with `--adw-id` is an encouraged habit elsewhere, and here it poisons the check. Artifact directories are keyed `{seq}_{name}` and a joined session continues the sequence, so the pre-wiring run's `PLACEHOLDER` logs still sit under the same `$Q`: the grep matches and `ls` over-counts, and a correctly wired file reads as fraud.
 
 **Assert on the lines, not on a number.** The obvious check is a count, and a count is wrong twice over. `argv = _placeholder("test")` — one space — reads 0 for the call-site form `argv=_placeholder(` while all four fakes still run. And after honest wiring `_placeholder` is dead code, so an operator who tidies it away leaves a perfectly wired file that reads 1 where a rule would demand 2. Use `-n` and look: the only surviving mentions may be the file's banner and `_placeholder`'s own `def`. **A match on an `argv=` line is the failure**, whatever the total is. (A fresh stamp shows six lines, four of them `argv=`.)
+
+**The mechanical half of this step is a script, and it should be.** `scripts/intake_check.py` in the skill runs the checks above the way they ought to be run rather than the way they are easy to type: `_placeholder` through the syntax tree, so the banner and the `def` are invisible and no spelling of a call site hides; argv position zero against a shell list and against absolute paths; `test` defined *and* present in `blocks`; one artifact directory per block under one sequence number; every roster model resolved through the repo's own `agent_pi`, which `validate()` only does for the agents an ADW declares required.
+
+```bash
+uv run <skill>/scripts/intake_check.py --adw-id <the acceptance run>
+```
+
+It is read-only, and it takes nothing away from this step. It does not parse a count line, does not judge whether a deleted block was honestly deleted, and does not print a bare `PASS` — it ends by naming what it could not check, because that is where intake actually turns. **Exit 0 from it is not a passed intake.** It means the facts a machine can establish are established, and every judgement in this step is still yours to make. The `--adw-id` is required rather than guessed for the same reason: any chain with a quality phase writes to `sessions/*/context_handoff/quality/`, and only you know which run was the acceptance run.
+
+**The template's layout is not the stamped layout, so `diff` against it lies by default.** Four of `install.py`'s six copy targets land somewhere other than their template path:
+
+```
+templates/prompt_engineering/   ->  adws/adw_data/prompt_engineering/
+templates/harness_engineering/  ->  adws/adw_data/harness_engineering/
+templates/sssf.config.yaml      ->  adws/adw_sssf_config/sssf.config.yaml
+templates/env.sample            ->  .env.sample
+templates/adws/                 ->  adws/            (unchanged)
+templates/justfile              ->  justfile         (unchanged)
+```
+
+So the intuitive comparison — mirror the repo path under the skill's `templates/` — points at nothing for four of the six, and `diff` answers by exiting **2** with no output. Piped into `grep -c`, that reads as *zero differences*: a file you never opened, reported as identical to a file that was never there. Check the exit code, or `ls` both sides first. This is the same failure as the one below, wearing a different tool.
 
 **Look at the run's output, not only at its source.** `ls` first, `grep` second, and in that order for a reason. Every grep here reports an *absence*, and an absence has two causes: the thing is genuinely gone, or you looked somewhere that does not exist. The older form of this check, `grep -rl PLACEHOLDER $Q`, could not tell them apart at all — over a missing directory it prints nothing and exits **2**, which reads exactly like success, while the absence it is really reporting is the absence of the whole run. Globbing to `$Q/*/command.log` at least makes the empty case noisy, but noise is not a gate. `ls` is what turns it into a visible failure, and it is also the only check in this step that catches a forged `run_quality()` — one artifact directory per block, or the blocks did not run.
 
