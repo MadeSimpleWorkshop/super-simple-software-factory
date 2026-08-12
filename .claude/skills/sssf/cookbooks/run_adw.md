@@ -10,6 +10,32 @@ Run a workflow and report on it. **You run and observe — you never step into t
 
 The ADW is the worker. Your job is to launch it, watch the trace, and tell the engineer what happened. Do not read the agent's target files and "help", do not fix the code an agent was supposed to fix, do not edit an envelope. If a run fails, report the failing phase and its violations — the fix is a config, prompt, or ADW change, made deliberately, and then a re-run.
 
+## Before you launch a write-capable chain
+
+**A run happens on the branch that is checked out, in the working tree the engineer is sitting in.** No starter ADW branches, sandboxes, or isolates the agent, and there is no merge step — a chain that builds will commit onto whatever `git branch --show-current` says. That is a real v1 limit, not a setting you can flip.
+
+So for any chain past a read-only one, check first and say what you found:
+
+```bash
+git branch --show-current && git status --porcelain
+```
+
+- **On the default branch** — say so in one line before launching, and offer a branch. It is the engineer's call; launch what they choose. Do not create a branch on your own.
+- **Uncommitted work in the tree** — name it. Agent commits stage everything (`commit_all`), so unrelated dirty files ride along into the run's commits.
+- **Either one, once stated, is their decision.** Report it, then proceed.
+
+None of this applies to a read-only recon chain — nothing is written, nothing is committed.
+
+**And for any chain with a `code(test)` or quality phase, check that verification is real:**
+
+```bash
+grep -n "_placeholder" adws/adw_modules/quality.py     # only the banner and the `def` may match
+```
+
+Read the lines, do not count them. A match on an `argv=` line means that block is still an `echo` stub; the banner and `_placeholder`'s own `def` always match and never mean anything. Counting fails both ways — the call-site form `argv=_placeholder(` reads 0 the moment someone writes `argv = _placeholder("test")` with a space, and a bare-name count reads one short on a wired file whose dead helper was tidied away.
+
+Any `argv=` hit means the stub exits 0 regardless, so the test phase will pass no matter what the builder does and the run's green means nothing. Say so before launching and point at `intake.md`. This is the backstop for an intake that was skipped or half-done — it costs one grep and it catches the failure that is otherwise invisible until something ships broken.
+
 ## Launch
 
 Which chain to launch is decided in `how_to_prompt_for_the_eng.md`, and the short version is: **the ADW the engineer named, or else the most complete composed chain the work justifies — never a single-agent one.** Read `ls adws/adw_*.py` and the `Phases:` line in each docstring to see what this repo has; the names below are shape, not a menu.

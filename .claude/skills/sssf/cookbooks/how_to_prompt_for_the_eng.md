@@ -26,6 +26,10 @@ Your role is to simply kick off the workflow. There are entire teams of agents i
 
 Your job is to kick it off, monitor, observe, report. Not interact with the application layer. You operate only on the agentic layer, the ADWs, the software factory.
 
+**Intake does not bend this rule — it obeys it.** Configuring the factory (`quality.py`, the roster, `writes:`, the prompt files) is agentic-layer work and is yours. *Learning what this repo builds and tests with* is application-layer knowledge, so intake gets it the same way everything else does: by running the read-only scout chain and reading its envelope, never by grepping the application yourself.
+
+One narrow exception, and only during intake: **running a candidate command to see whether it works is factory configuration, not application work.** A test command you have not executed is a guess, and a guess written into `quality.py` silently passes every future run. Run it, read its count line, then write it down. You are verifying the factory's own wiring — you are still not reading, judging, or changing the application. See `intake.md`.
+
 ## The shape
 
 Four lines. Nothing else earns its tokens.

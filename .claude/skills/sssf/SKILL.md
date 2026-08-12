@@ -1,6 +1,6 @@
 ---
 name: sssf
-description: Super Simple Software Factory — deploy and operate repeatable agents+code workflows (ADWs) in any codebase. Use when the user says /sssf install, wants to create/run/update an ADW, manage the agent roster in sssf.config.yaml, or observe running agent workflows. Keywords - sssf, software factory, ADW, AI developer workflow, agent pipeline, install factory.
+description: Super Simple Software Factory — deploy and operate repeatable agents+code workflows (ADWs) in any codebase. Use when the user says /sssf install, wants to create/run/update an ADW, manage the agent roster in sssf.config.yaml, adapt a freshly stamped factory to a repo, or observe running agent workflows. Keywords - sssf, software factory, ADW, AI developer workflow, agent pipeline, install factory, factory intake, wire the test command, replace the quality placeholders.
 argument-hint: "[install | create adw | run adw | update config | ...]"
 ---
 
@@ -47,6 +47,7 @@ You run the system, observe the system, and help the user interact with it. **Yo
 | Request | Cookbook |
 |---|---|
 | `/sssf install`, set up the factory in this repo | [cookbooks/install.md](cookbooks/install.md) |
+| adapt a stamped factory to this repo — wire the quality commands, ground `writes:` and prompts | [cookbooks/intake.md](cookbooks/intake.md) |
 | create a new ADW / workflow | [cookbooks/create_adw.md](cookbooks/create_adw.md) |
 | modify an existing ADW chain | [cookbooks/update_adw.md](cookbooks/update_adw.md) |
 | create the config / agent roster | [cookbooks/create_config.md](cookbooks/create_config.md) |
@@ -68,8 +69,9 @@ Deep specs, when needed: [references/config.md](references/config.md) · [refere
 6. **ADW scripts stay thin** — all low-level logic lives in `adw_modules/`.
 7. **Every phase earns a description** — one sentence on what it does and why, never a restatement of its name. It is the only intent the trace, the console, and the UI ever show; `commit_plan: "Commit the plan"` is rejected at construction, blank is too.
 8. **A known command is code, not an agent** — if you can write the invocation down (`bun test`, `ruff check`), it belongs in a `kind="code"` phase via `adw_modules/quality.py`. Agents are for the parts that need reading and deciding; failures come back to the builder as an envelope either way.
-9. **`tools:` is a capability list, `writes:` is the boundary** — `bash` runs anything (including `git checkout`) and `write` reaches any path, so a tool list can never make "this agent changes nothing" true. `writes:` per agent and `protected_files` in defaults are enforced in `adw_modules/permissions.py` after every agent call: unauthorized changes are rolled back and the phase dies. The session runtime under `data_dir` is always writable — a read-only agent is read-only with respect to the REPO, never mute.
+9. **`tools:` is a capability list, `writes:` is the boundary** — `bash` runs anything (including `git checkout`) and `write` reaches any path, so a tool list can never make "this agent changes nothing" true. `writes:` per agent and `protected_files` in defaults are enforced in `adw_modules/permissions.py` after every agent call: unauthorized changes are rolled back and the phase dies. The session runtime under `{data_dir}/sessions/` is always writable — a read-only agent is read-only with respect to the REPO, never mute. Two limits to know: an agent's own `writes:` is checked *before* `protected_files`, so naming a path unlocks it; and `snapshot()` is built from git, so nothing your `.gitignore` covers can be protected at all.
 10. **Every ADW ends in `run.finish()`** — phases passing is not the same as the run being accepted. A test phase that ran a red suite succeeded at its job. Pass `accepted=` so the exit code, the session status, and the banner are decided together and cannot disagree.
+11. **Stay in distribution** — it is just Python, just YAML, just agents, just a skill. That surface is deliberate: models are already trained on all four, so an agent can extend this factory without being taught a private language first. Do not invent a DSL, a config-driven mini-interpreter, a decorator layer, or a chain-definition format. A new chain is a new `adw_*.py`; new logic is a function in `adw_modules/`; a new agent is a YAML entry plus two prompt files. If a change makes a reader learn a notation before they can read a workflow, it is the wrong change.
 
 ## v1 scope
 

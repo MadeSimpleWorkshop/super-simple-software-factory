@@ -2,6 +2,33 @@
 
 Add or retune agents in `sssf.config.yaml`.
 
+## The core four
+
+Every agent in this file is four things, and nothing else: **context, model, prompt, tools.** Master those and you master the agent — every section below is one of them.
+
+| The core four | Where it lives | Retune it when |
+|---|---|---|
+| **Context** | what the call site feeds it — `{{prompt}}`, `{{previous_envelope}}`, `{{context_handoff_dir}}` | the agent is guessing at something an upstream phase already knew, or drowning in context it never reads |
+| **Model** | `model:` + `thinking:` | the role's difficulty and the run's cost/speed budget disagree — see below |
+| **Prompt** | `prompt_engineering.system` (who it is) + `.user` (this task's shape) | the output is the wrong *kind* of thing, or the `## Report` shape drifted from the output type |
+| **Tools** | `tools:` (capability) + `writes:` (boundary) + `harness_engineering` (new abilities) | it is shelling out through `bash` to do what a builtin does, or it can reach something it should not |
+
+Config answers all four for *who the agent is*. It never answers what a given call must return — output types live at the call site, paired with the user prompt.
+
+## Assign models by role, not by ranking
+
+There is no best model to find, only the right one per role. Pick for the *shape of the phase*, then let cost follow:
+
+| Role | Wants | Because |
+|---|---|---|
+| planner, reviewer | a frontier model, `thinking: high`/`xhigh` | judgement work — the plan every later phase implements, and the verdict on whether the work is what was asked for. A cheap mistake here is paid for by every phase downstream. |
+| builder | a strong workhorse, `thinking: medium` | the plan already made the decisions; this is execution, and it runs the most tokens of any phase |
+| scout, documenter | the cheapest model that reads well, `thinking: low`/`medium` | read-and-report work, bounded output, no judgement to blow |
+
+Mixed rosters are the norm, not a compromise — that is the whole reason `model` is per agent. Keep the expensive model on the phase whose mistakes propagate.
+
+**A roster is a tier, not a preference.** Ship the default roster for everyday runs and a frontier roster for work that justifies it (`sssf.frontier.config.yaml`), and let the engineer name which one at launch (`run_adw.md`). Do not "upgrade" the default roster's models because one request looked hard.
+
 ## Retune model or thinking
 
 Edit the agent's entry in place:

@@ -44,13 +44,15 @@ Re-running is safe. `install.py` skips **every** file that already exists — yo
 
 ```bash
 just demo                                                    # both, end to end
-uv run adws/adw_prompt.py "reply with a one-line summary of this repo"   # the raw form
+uv run adws/adw_prompt.py --agent scout "reply with a one-line summary of this repo"   # the raw form
 ```
 
-Green means the whole path works: config validated, session minted, Pi ran, envelope parsed, events landed in `adws/adw_data/sssf.db`. Verify the trace exists before trusting anything larger:
+Green proves the **plumbing**: config validated, session minted, Pi ran, envelope parsed, events landed in `adws/adw_data/sssf.db`. It does not prove the factory is true about this repo — `just demo` runs read-only scout work on one provider's key, while the verification blocks in `quality.py` are still `echo` placeholders that exit 0. Step 7 is what closes that gap. Verify the trace exists before trusting anything larger:
 
 ```bash
 sqlite3 adws/adw_data/sssf.db "select adw_id, status from sessions order by started_at desc limit 1;"
 ```
 
 If the smoke test fails, fix it before composing chains — every multi-agent ADW rides on this exact path.
+
+7. **Intake** — `intake.md`. Installing stamped the machinery; intake makes it true about this repo: the real test/lint/typecheck/build commands written into `quality.py`, a provider key for every model the roster names, `writes:` grounded against the actual layout. **Do this before launching any chain with a test or quality phase**, or those phases pass on placeholders and a green run means nothing.

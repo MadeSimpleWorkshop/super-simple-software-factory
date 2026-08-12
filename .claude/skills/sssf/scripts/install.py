@@ -91,7 +91,10 @@ def main() -> int:
     print("  1. cp .env.sample .env   # then set the key(s) your roster needs")
     print("  2. just demo             # two cheap read-only runs, end to end")
     print("  3. just sessions         # what just happened")
-    print("  4. just obs              # the trace UI, needs bun")
+    print("  4. INTAKE                # ask your agent for 'sssf intake' -- cookbooks/intake.md")
+    print("     Until then quality.py's test/lint/typecheck/build blocks are echo")
+    print("     placeholders that exit 0, so any test phase passes on nothing.")
+    print("  5. just obs              # the trace UI, needs bun")
     print("\n  no just? the raw form of step 2 is:")
     print("     uv run adws/adw_prompt.py \"say hello\" --agent scout")
     return 0

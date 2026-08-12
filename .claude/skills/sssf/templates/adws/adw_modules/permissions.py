@@ -52,8 +52,13 @@ def snapshot(run) -> dict[str, str]:
 
     Tracked files carry their numstat counts, so an edit to an already-dirty
     file still registers as a change. Untracked files are listed by name.
-    Gitignored paths never appear, which is why the session runtime under
-    `data_dir` — where handoff files legitimately land — needs no special case.
+
+    Gitignored paths never appear. That is convenient for the session runtime,
+    which is ignored and legitimately written on every run — but it is also the
+    limit of this module: nothing under a repo's .gitignore can be protected by
+    `protected_files` or by `writes:`, because no change to it is ever seen. A
+    repo whose secrets or generated trees must be defended needs something other
+    than this.
     """
     fingerprints: dict[str, str] = {}
     for line in _git(["diff", "HEAD", "--numstat"], run.repo_root).splitlines():
@@ -116,12 +121,22 @@ def always_writable(cfg: SSSFConfig) -> list[str]:
     plan — a read-only agent is read-only with respect to the REPO, never with
     respect to its own report.
 
-    This is granted from `data_dir` rather than left to .gitignore. The runtime
-    is normally ignored, so it never even appears in a snapshot — but an agent's
+    This is granted explicitly rather than left to .gitignore. The runtime is
+    normally ignored, so it never even appears in a snapshot — but an agent's
     ability to record its work must not hang on a gitignore entry that someone
-    can delete or that a changed `data_dir` can outgrow.
+    can delete or that a changed `data_dir` can outgrow. The trace db is named
+    for the same reason: the tracer writes it DURING an agent phase, so if it
+    were ever un-ignored it would surface as a breach, and `_roll_back` deletes
+    untracked breach paths — the run would erase its own history.
+
+    Granted at `{data_dir}/sessions/`, NOT at `data_dir`. The wider grant is
+    checked before `protected_files`, so it would hand every agent an
+    unconditional write over `{data_dir}/prompt_engineering/` and
+    `{data_dir}/harness_engineering/` — tracked repo files, including each
+    agent's own system prompt, which no `protected_files` entry could reach.
     """
-    return [cfg.defaults.data_dir.rstrip("/") + "/"]
+    data_dir = cfg.defaults.data_dir.rstrip("/")
+    return [f"{data_dir}/sessions/", cfg.observability.db + "*"]
 
 
 def permitted(path: str, agent: AgentConfig, cfg: SSSFConfig) -> bool:

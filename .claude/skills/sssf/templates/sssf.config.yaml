@@ -23,13 +23,17 @@ defaults:
   # decides whether its own work passed. Enforced in adw_modules/permissions.py.
   #
   # `writes:` per agent says what it may change IN THE REPO. It never restricts
-  # the session runtime under data_dir — context_handoff/, envelopes, prompts,
-  # raw output. Every agent can always write its own report; `writes: []` means
-  # read-only with respect to the repo, not mute.
+  # the session runtime under {data_dir}/sessions/ — context_handoff/, envelopes,
+  # rendered prompts, raw output. Every agent can always write its own report;
+  # `writes: []` means read-only with respect to the repo, not mute. The grant
+  # stops at sessions/, so the AUTHORED prompts in {data_dir}/prompt_engineering/
+  # are ordinary repo files and are protected below like any other.
   protected_files:
     - adws/adw_modules/
     - adws/adw_sssf_config/
     - adws/adw_*.py
+    - adws/adw_data/prompt_engineering/    # an agent must not rewrite the prompts
+    - adws/adw_data/harness_engineering/   # that drive it or its reviewer
   data_dir: adws/adw_data          # runtime home: {data_dir}/sessions/{adw_id}/{agent_name}/
 
 observability:

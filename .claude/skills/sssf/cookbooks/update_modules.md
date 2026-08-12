@@ -6,6 +6,8 @@ Extend `adws/adw_modules/` with new low-level logic.
 
 **ALL low-level logic lives in `adw_modules/`; ADW scripts stay thin.** An `adw_*.py` file declares agents, sequences phases, and returns an exit code. Anything else — subprocess handling, parsing, retry mechanics, git plumbing, reusable predicates — goes in a module.
 
+**A module is a function, not a notation.** This is where the pressure to invent a DSL shows up first: a chain-definition format, a decorator that registers phases, a YAML key that names a Python callable. Don't. The whole surface is plain Python, plain YAML, agents, and a skill, because that is what the models operating this factory are already trained on — a private abstraction has to be learned before a workflow can be read, and it is learned again by every agent, every run. Add a function with a clear signature and a concrete data type, and let the ADW call it.
+
 ## Where things go
 
 | Module | Owns |
