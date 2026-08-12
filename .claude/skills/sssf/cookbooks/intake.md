@@ -368,7 +368,9 @@ git commit -m "factory intake: wire quality blocks and ground write boundaries"
 
 The second `git add` is separate on purpose: a repo that never took the starter justfile has no such path, and a single `git add adws/ justfile` fails the whole pathspec and — chained with `&&` — silently skips the commit.
 
-Intake's edits live in stamped files. `install.py --force` re-stamps `adw_modules/` and will silently revert your wired `quality.py`. Committed, that revert shows up as a diff you can see and undo; uncommitted, it is gone.
+Intake's edits live in stamped files, and `install.py` knows which ones. `quality.py`, `sssf.config.yaml`, `justfile` and `prompt_engineering/` are held back from `--force` — the three files this step just wrote are exactly the three it will not overwrite. Commit anyway: the guarantee is a list in `install.py`, and a file you add to intake's output that is *not* on that list gets reverted like any other stamped code.
+
+The cost of being held is that upstream fixes stop arriving by copy. `install.py --diff-owned` prints what the skill's template changed in each held file so you can apply it by hand; `quality.py` in particular mixes machinery with your wiring, so machinery fixes reach you only that way. Run it after upgrading the skill.
 
 ## Out of scope — deliberately
 

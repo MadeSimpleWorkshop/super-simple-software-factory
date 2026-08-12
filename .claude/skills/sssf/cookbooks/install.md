@@ -31,7 +31,36 @@ The two `*_engineering` dirs mirror the two config keys of the same name: `promp
 
 ## Idempotency
 
-Re-running is safe. `install.py` skips **every** file that already exists — your config, your prompts, and previously stamped code alike — and reports what it skipped, so a second run doubles as a drift check. To refresh stamped code (`adw_modules/`, the starter `adw_*.py`) to the skill's current version, run with `--force` — but know that `--force` overwrites ALL existing stamped files, including `sssf.config.yaml` and `prompt_engineering/`, so commit or back up user-owned edits first.
+Re-running is safe. `install.py` skips **every** file that already exists — your config, your prompts, and previously stamped code alike — and reports what it skipped, so a second run doubles as a drift check. To refresh stamped code (`adw_modules/`, the starter `adw_*.py`) to the skill's current version, run with `--force`.
+
+### What `--force` will not touch
+
+Four paths are **yours** once stamped, and `--force` holds them back rather than overwriting:
+
+| Held | Who writes it after install |
+|---|---|
+| `adws/adw_modules/quality.py` | intake Step 3, wiring the four blocks to real argv |
+| `adws/adw_sssf_config/sssf.config.yaml` | intake Step 2, narrowing the roster to models you resolve |
+| `justfile` | a two-suite repo adding its own aggregate `test` target |
+| `adws/adw_data/prompt_engineering/` | you, tuning what each agent is told |
+
+This is not a nicety. Measured against a fully intaken repo, the old unconditional `--force` destroyed all three intake outputs in one run — `quality.py` back to echo placeholders, the narrowed roster back to a starter resolving **zero** models, the justfile's two-suite aggregates deleted — in order to deliver one wanted line of `.env.sample`. With nothing held, the flag had two modes and no third: without it nothing lands, because after the first install every file exists; with it everything reverts.
+
+The report names each held file and whether the skill's template has moved on since you were stamped:
+
+```
+  yours — never overwritten, not even with --force: 13
+    ~ adws/adw_modules/quality.py  (template has moved on)
+    = adws/adw_data/prompt_engineering/scout/system.md  (matches the template)
+```
+
+`--diff-owned` then prints the upstream change for each `~`, as a unified diff against your file, so you can apply it by hand. **Nothing copies these**, so an upstream fix to a held file only reaches you when you carry it.
+
+`quality.py` is the uncomfortable one: it mixes machinery (`_run`, `run_tests`) with the four wired blocks, so holding it means machinery fixes reach a stamped repo only through `--diff-owned` and a hand edit. Held anyway — a silent revert of the grader an agent is judged by is worse than a patch you apply yourself.
+
+`data_types.py` is **not** held. It is machinery, and `--force` reverts a local edit to it silently — which is why widening an enum there (`QualityArea`, `QualityOperation`) has to be done in the skill's template, not in the stamped copy.
+
+Every run prints the templates directory it copied from. There is routinely more than one copy of this skill on a machine and they drift; forcing from the older one downgrades stamped modules in a way that is indistinguishable from a bug unless you can see the source path.
 
 ## Post-install checklist
 
