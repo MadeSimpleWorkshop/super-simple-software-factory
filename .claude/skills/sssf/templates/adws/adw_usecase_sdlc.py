@@ -125,7 +125,17 @@ def main(prompt: str, config: str = "adws/adw_sssf_config/sssf.config.yaml",
                                                "wrong thing")) as ph:
             quality.run_acceptance(run)
             collected, red, not_red = quality.red_report(run)
-            ph.log(collected=collected, red=red, expected=len(use_case_ids))
+            # An invariant use case pins behavior that already exists, so its test is
+            # SUPPOSED to pass here. The author declares which ones; this phase checks
+            # the claim in both directions.
+            invariant = {u.split(":", 1)[0].strip() for u in oracle.already_passing}
+            def _uc(name):
+                return next((u for u in use_case_ids if u in name), None)
+            unexpected_green = [n for n in not_red if _uc(n) not in invariant]
+            broken_invariant = [u for u in invariant
+                                if not any(u in n for n in not_red)]
+            ph.log(collected=collected, red=red, expected=len(use_case_ids),
+                   invariant=", ".join(sorted(invariant)) or "none")
             if collected == 0:
                 raise RuntimeError("the acceptance suite did not run — a collection or import "
                                    "error, not a red test. Nothing was proven. (Is "
@@ -133,9 +143,18 @@ def main(prompt: str, config: str = "adws/adw_sssf_config/sssf.config.yaml",
             if collected < len(use_case_ids):
                 raise RuntimeError(f"{collected} test(s) collected for {len(use_case_ids)} use "
                                    "case(s) — the suite is incomplete or a file failed to load")
-            if not_red:
+            if unexpected_green:
                 raise RuntimeError("these passed or were skipped before the implementation "
-                                   "exists, so they assert nothing: " + ", ".join(not_red))
+                                   "exists, so they assert nothing: "
+                                   + ", ".join(unexpected_green))
+            if broken_invariant:
+                raise RuntimeError("declared as already-passing but RED right now, so the "
+                                   "invariant is broken before anyone built anything: "
+                                   + ", ".join(sorted(broken_invariant)))
+            if red == 0:
+                raise RuntimeError("no test is red — every use case was declared an "
+                                   "invariant, so this run would build nothing and grade "
+                                   "nothing")
 
         with run.phase(PhaseParams(name=f"oracle_review_{i}", kind="agent",
                                    owner="oracle_reviewer",

@@ -325,6 +325,8 @@ uv run adws/adw_*.py "<prompt or path/to/prompt.md>" [--config adws/adw_sssf_con
 | `adw_plan_build_test_quality` | same, plus lint/typecheck/build gates | the repo has quality commands worth enforcing |
 | `adw_document` | code(git diff), documenter | write up what just shipped |
 | `adw_simple_sdlc` | plan, build, test, review, document | the work is real and its shape is not obvious |
+| `adw_usecase_sdlc` | + an acceptance oracle proved before the build | shipping the wrong behavior costs more than one extra agent call |
+| `adw_mutate` | code(mutation), no agents | nightly: can the acceptance suite detect a wrong build? |
 
 `adw_simple_sdlc` lands three commits from three authors. The plan, the code, and the write-up each get their own, and each message is the words of the agent that produced it.
 
@@ -353,7 +355,7 @@ Honest edges, because knowing them is cheaper than discovering them.
 
 | Failure | What actually happens | What to do |
 |---|---|---|
-| The test phase reports green on a fresh install | `quality.py` ships placeholder commands that exit 0. Three ADWs run them as their test phase | Wire your real commands into `quality.py` before trusting `adw_build_test`, `adw_plan_build_test`, or `adw_simple_sdlc`. This is the first thing to customize |
+| The test phase reports green on a fresh install | `quality.py` ships placeholder commands that exit 0. Five ADWs run them as their test phase | Wire your real commands into `quality.py` before trusting any chain with a test phase — `adw_build_test`, `adw_plan_build_test`, `adw_plan_build_test_quality`, `adw_simple_sdlc`, or `adw_usecase_sdlc`. This is the first thing to customize |
 | A bare model pattern | The same model sits under several providers, so `gemini-3.6-flash` matches three catalog entries and `agents.validate()` refuses to spawn | Always write `provider/model-id` |
 | `just` is not installed | The stamped `justfile` is a convenience wrapper, nothing depends on it | Every recipe is a one-line `uv run` or `sqlite3` command. Open the justfile and run the line yourself |
 | A coding agent hangs silently | No events, no tokens, an empty `raw_output.jsonl`. The trace goes quiet rather than red | Query `processes` for what is alive and kill it children-first. A killed run finalizes its own trace to `fail` |
@@ -395,7 +397,9 @@ So take it. Fork it, strip the parts you do not need, rename the agents, throw o
 
 ## See it in a real repo
 
-The [`example` branch](../../tree/example) is this same skill with the factory already stamped in: a populated `adws/`, a `justfile`, a demo app the factory planned, built, tested, reviewed, and documented, and the specs, docs, and traces those runs produced.
+The [`example` branch](../../tree/example) is this same skill with the factory already stamped in: a populated `adws/`, a `justfile`, a demo app the factory planned, built, tested, reviewed, and documented, and the specs and docs those runs produced.
+
+The SQLite traces are **not** in the branch — `.gitignore` excludes `adws/adw_data/sessions/` and `sssf.db*`, because a run record is per-machine and per-run. To see a trace, run the factory yourself and read `just sessions` / `just phases <adw_id>`.
 
 ```bash
 git clone <this-repo> sssf && cd sssf

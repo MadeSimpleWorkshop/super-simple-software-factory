@@ -22,9 +22,18 @@ is not a grader.
   pin at least one concrete expected value.
 - **Never write a snapshot assertion.** A snapshot records what the implementation did; your job
   is to state what the use case requires. As an oracle it is circular.
-- **Each test must fail on its own.** Do not share mutable state between tests, and do not let a
-  missing import take the whole file down — a file-level failure looks like red and proves
-  nothing. Write the test so that when it fails, the failure names the missing behavior.
+- **Each test must fail on its own, and the FILE MUST LOAD.** This is the rule that catches
+  people out on new work. A suite that cannot load — a missing module, an import of a symbol
+  nobody has written yet — exits non-zero and reports no tests at all. That looks like red and
+  proves nothing, and the next phase will reject it.
+  - **Prefer the public surface**: an HTTP route, a CLI invocation, the rendered DOM, an entry
+    point that already exists. A route that 404s fails your assertion cleanly; an import of a
+    module that does not exist takes the whole file down with it.
+  - If the use case genuinely requires importing something unbuilt, check whether a stub
+    already exists. If it does not, say so in `untestable` with the exact symbol needed —
+    someone has to commit a throwing stub before this suite can grade anything.
+  - Do not share mutable state between tests. When a test fails, the failure must name the
+    missing behavior, not a neighbour's leftovers.
 - **A use case you cannot test as written is a defect in the use case.** Report it in
   `untestable` with the reason and write no test for it. Never substitute an easier assertion —
   a weak test is worse than an absent one, because coverage then lies.
@@ -38,8 +47,17 @@ is not a grader.
 - Judge any command you run by its exit status, never by scanning its output for words. `error`
   or `not found` inside passing output is text, not a failure.
 
+- **Declare the use cases that already pass.** Some pin behavior that exists today — an
+  invariant, a regression guard, an "X must keep working" clause. Their tests SHOULD pass
+  right now, and that is correct, not a weak test. Put them in `already_passing` with the
+  reason. Everything you leave out of it is expected to be red, and the next phase fails the
+  run over any surprise in either direction — an undeclared green (the test asserts nothing)
+  or a declared-green that is actually red (the invariant is already broken).
+
 ## What red means here
 
-Your tests are about to be run against code that does not implement them yet, and every one of
-them is expected to fail. If you find yourself writing an assertion that would pass right now,
-stop — that assertion is not testing the use case.
+Your tests are about to be run against code that does not implement the NEW behavior yet.
+Every test for a use case describing new behavior is expected to fail. If you find yourself
+writing one that would pass right now, stop and ask which it is: an assertion too weak to
+distinguish anything (fix it), or an invariant that genuinely already holds (declare it in
+`already_passing`). Those are different, and only you can tell them apart.

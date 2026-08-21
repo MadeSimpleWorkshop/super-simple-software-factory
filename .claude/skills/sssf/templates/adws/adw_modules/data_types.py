@@ -131,6 +131,12 @@ class AcceptanceOutput(EnvelopeBase):
     test_files: list[str] = Field(default_factory=list)
     covered: list[str] = Field(default_factory=list)     # UC ids, e.g. ["UC-1", "UC-3"]
     untestable: list[str] = Field(default_factory=list)  # "UC-4: <why it cannot be tested>"
+    # UC ids whose behavior ALREADY EXISTS — invariants, regression guards, "must keep
+    # working" clauses. Their tests are expected to pass before the build, and demanding
+    # otherwise would reject a correct oracle. Declared rather than inferred, because it
+    # is a claim the next phase can check: a use case here that comes back RED means the
+    # invariant is already broken, which is worth knowing before anyone builds on it.
+    already_passing: list[str] = Field(default_factory=list)  # "UC-2: 404 already returned"
     commit_message: str = ""
 
 

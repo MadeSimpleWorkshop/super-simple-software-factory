@@ -47,7 +47,17 @@ git ls-files tests/acceptance | head -1                # MUST be tracked, not ju
      is reported as a violation but **left on disk** ("left as-is (was already
      modified)"). The phase still fails, so the run stops — but the weakened test is
      still there. On a clean tree the same write is reverted. Commit before you run.
-4. **`test_author` and `oracle_reviewer` in the roster.** Both ship in the starter config.
+4. **For brand-new modules, a committed stub.** Measured: a suite that cannot *load* exits
+   non-zero and produces no report at all, which `verify_red` correctly refuses — so an
+   acceptance test importing a symbol nobody has written yet blocks the run before it starts.
+   Two ways through, and the first is better:
+   - **Write acceptance tests against the public surface** — a route, a CLI, the DOM. A route
+     that 404s fails cleanly; an import of a missing module takes the file down. This is also
+     just better test design: it survives the refactors the builder is free to make.
+   - **Or commit a throwing stub first** — `export function cycleMode() { throw new Error("not
+     implemented") }`. Exactly what a human doing TDD writes, and it makes every test fail
+     individually on behavior rather than collectively on a load error.
+5. **`test_author` and `oracle_reviewer` in the roster.** Both ship in the starter config.
    They use a frontier model; `just rosters` shows what yours resolve to.
 
 ## Run it
