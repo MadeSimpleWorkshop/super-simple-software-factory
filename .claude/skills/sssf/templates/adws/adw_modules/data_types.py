@@ -120,6 +120,44 @@ class ReviewOutput(EnvelopeBase):
     blocking: list[str] = Field(default_factory=list)   # what must change before approval
 
 
+class AcceptanceOutput(EnvelopeBase):
+    """The acceptance suite written for a request's use cases, BEFORE any implementation.
+
+    Written first on purpose: an author that has read the implementation writes tests
+    that mirror it, which is the tautology test-first instructions were supposed to
+    prevent and measurably do not.
+    """
+
+    test_files: list[str] = Field(default_factory=list)
+    covered: list[str] = Field(default_factory=list)     # UC ids, e.g. ["UC-1", "UC-3"]
+    untestable: list[str] = Field(default_factory=list)  # "UC-4: <why it cannot be tested>"
+    commit_message: str = ""
+
+
+class OracleFinding(BaseModel):
+    """One use case, the wrong build its test was judged against, and whether it caught it."""
+
+    # `requirement` and `met` deliberately match ReviewFinding: gates.verdict_consistent
+    # reads both by getattr, so it refutes an inconsistent verdict on this type too,
+    # with no new gate code.
+    requirement: str                # the UC id
+    met: bool                       # does the test fail against the wrong build?
+    wrong_implementation: str = ""  # the plausible wrong build — the finding's substance
+    evidence: str = ""              # which assertion catches it, or what is missing
+
+
+class OracleReviewOutput(EnvelopeBase):
+    """A verdict on the ORACLE, not on the code. Nothing has been built yet.
+
+    verify_red proves a test CAN fail. This asks the question code cannot: would it fail
+    against a WRONG build, or only against no build at all?
+    """
+
+    approved: bool = False
+    findings: list[OracleFinding] = Field(default_factory=list)
+    blocking: list[str] = Field(default_factory=list)
+
+
 class DocumentOutput(EnvelopeBase):
     """Where the write-up of a completed change landed."""
 

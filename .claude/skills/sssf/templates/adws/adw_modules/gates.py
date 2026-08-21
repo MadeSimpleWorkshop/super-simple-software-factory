@@ -14,9 +14,14 @@ import json
 import subprocess
 from pathlib import Path
 
+from . import use_cases
 from .data_types import EnvelopeBase, GateReport
 
 TAIL_CHARS = 1000        # command output kept as evidence on a failure
+
+# Re-exported so ADW scripts reach it as `gates.use_case_ids` alongside the gates that
+# consume it. The parsing itself lives in use_cases.py, which is also a CLI.
+use_case_ids = use_cases.ids
 
 
 def _size(path: Path) -> str:
@@ -106,3 +111,62 @@ def tests_pass(command: str):
         return GateReport().check(command, ok, note)
     gate.__name__ = f"tests_pass({command})"
     return gate
+
+
+# ── Use cases as the oracle ──────────────────────────────────────────────────
+
+def use_cases_covered(request_text: str, test_dir: str = use_cases.ACCEPTANCE_DIR):
+    """Gate factory: every use case in the request must be named by some test.
+
+    Coverage in BOTH directions, because neither alone is enough:
+
+      - an uncovered use case is an untested requirement;
+      - an orphan id is a test grading a requirement that no longer exists, which almost
+        always means a use case was edited in place instead of retired.
+
+    The mechanism is deliberately dumb: the test's name must contain the id literally.
+    Grep is the traceability matrix — nothing to register, nothing to drift, and a human
+    reading test output sees which requirement broke.
+    """
+    def gate(envelope: EnvelopeBase, run) -> GateReport:
+        report = GateReport()
+        wanted = use_cases.ids(request_text)
+        found = use_cases.scan_tests(test_dir)
+
+        # An author that reported a use case untestable has NOT satisfied it. Recording
+        # that as its own check keeps the reason in the trace, instead of it reading as
+        # a plain missing test that someone will try to fix by writing one.
+        untestable = {u.split(":", 1)[0].strip()
+                      for u in getattr(envelope, "untestable", [])}
+
+        for uc in wanted:
+            if uc in untestable:
+                report.check(uc, False, "reported untestable by the author — needs a human")
+                continue
+            hits = found.get(uc, [])
+            report.check(uc, bool(hits),
+                         ", ".join(hits) if hits else f"no test in {test_dir} names {uc}")
+
+        for uc in sorted(set(found) - set(wanted)):
+            report.check(uc, False,
+                         f"orphan: {', '.join(found[uc])} grades a use case not in the request")
+        return report
+
+    gate.__name__ = f"use_cases_covered({len(use_cases.ids(request_text))} UCs)"
+    return gate
+
+
+def acceptance_tests_untouched(envelope: EnvelopeBase, run) -> GateReport:
+    """No file under the acceptance directory may appear in a builder's changed_files.
+
+    `protected_files` already rolls this back — permissions.py runs after every agent
+    call. This gate exists so the ATTEMPT is visible in the trace rather than silently
+    reverted: an agent reaching for its own grader says something about the prompt, or
+    about the difficulty of the use case, and it should never be invisible.
+    """
+    report = GateReport()
+    for f in getattr(envelope, "changed_files", []):
+        touched = f == use_cases.ACCEPTANCE_DIR or f.startswith(use_cases.ACCEPTANCE_DIR + "/")
+        report.check(f, not touched,
+                     "the builder edited its own grader" if touched else "outside the oracle")
+    return report

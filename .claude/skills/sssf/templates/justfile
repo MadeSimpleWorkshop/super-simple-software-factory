@@ -67,6 +67,21 @@ sdlc *ARGS:
 simple-sdlc *ARGS:
     uv run adws/adw_simple_sdlc.py --config {{config}} "$@"
 
+# prove the oracle grades, THEN build: lint → red → review → build → test → review
+# needs a `## Use cases` section in the request — see the `use-cases` skill
+uc *ARGS:
+    uv run adws/adw_usecase_sdlc.py --config {{config}} "$@"
+
+# nightly, never per-run: can the acceptance suite actually detect a wrong build?
+mutate *ARGS:
+    uv run adws/adw_mutate.py --config {{config}} "$@"
+
+# check use cases without running anything: form, coverage, assertion strength
+ucheck REQUEST:
+    uv run adws/adw_modules/use_cases.py --lint {{REQUEST}}
+    uv run adws/adw_modules/use_cases.py {{REQUEST}} tests/acceptance
+    uv run adws/adw_modules/use_cases.py --strength {{REQUEST}} tests/acceptance
+
 # ── watch it ────────────────────────────────────────────────────────────────
 # Reads never block a running workflow, the db is WAL. Poll as hard as you like.
 

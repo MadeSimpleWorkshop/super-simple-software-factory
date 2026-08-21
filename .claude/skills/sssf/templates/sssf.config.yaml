@@ -34,6 +34,11 @@ defaults:
     - adws/adw_*.py
     - adws/adw_data/prompt_engineering/    # an agent must not rewrite the prompts
     - adws/adw_data/harness_engineering/   # that drive it or its reviewer
+    - tests/acceptance/            # the use-case oracle (adw_usecase_sdlc). Only
+                                   # test_author names it in `writes`, so only
+                                   # test_author gets in. MUST be tracked by git —
+                                   # permissions.py snapshots from git, so a
+                                   # .gitignore'd path cannot be protected at all.
   data_dir: adws/adw_data          # runtime home: {data_dir}/sessions/{adw_id}/{agent_name}/
 
 observability:
@@ -145,3 +150,55 @@ agents:
       - bash
       - write
       - edit
+
+  # ── the use-case oracle (adw_usecase_sdlc / adw_mutate) ────────────────────
+  # Two agents that only the use-case chain calls. Harmless to any other chain: an
+  # ADW validates only the agents its REQUIRED_AGENTS names, so these sit unused
+  # until you run that chain. Delete them if you never will.
+  #
+  # The principle they implement: do not make the agents do TDD. Make the acceptance
+  # criteria external, executable, and immutable to the agents that must satisfy them.
+
+  - name: test_author
+    model: openai/gpt-5.6-terra    # judgement work — everything downstream is graded by this
+    thinking: high
+    color: "#34d399"
+    purpose: Turn each use case into one executable test, before any implementation exists.
+    prompt_engineering:
+      system: adws/adw_data/prompt_engineering/test_author/system.md
+      user: adws/adw_data/prompt_engineering/test_author/user.md
+    writes:
+      - tests/acceptance/          # the ONLY agent that may write here. An agent's own
+                                   # `writes` is checked BEFORE protected_files, which is
+                                   # how this one gets in — and why no other agent may
+                                   # name this path. It runs before the builder, so there
+                                   # is no implementation for it to mirror.
+    tools:
+      - read
+      - grep
+      - find
+      - ls
+      - bash
+      - write
+      - edit
+
+  - name: oracle_reviewer
+    model: openai/gpt-5.6-terra
+    thinking: high
+    color: "#f472b6"
+    purpose: Judge whether each acceptance test would fail against a plausible wrong build.
+    prompt_engineering:
+      system: adws/adw_data/prompt_engineering/oracle_reviewer/system.md
+      user: adws/adw_data/prompt_engineering/oracle_reviewer/user.md
+    writes: []                     # read-only: a critic that can fix will quietly fix,
+                                   # and a weak test silently strengthened is a finding
+                                   # nobody ever sees. Separate from `reviewer` because
+                                   # it answers a different question — the reviewer rules
+                                   # on the built code, this one rules on the test.
+    tools:
+      - read
+      - grep
+      - find
+      - ls
+      - bash
+      - write                      # its report goes to context_handoff/ — runtime, not repo

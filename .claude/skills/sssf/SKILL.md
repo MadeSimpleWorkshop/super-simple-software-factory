@@ -21,6 +21,7 @@ Three steps. Then stop.
 |---|---|---|
 | adw_scout | engineer → scout | read-only recon; nothing changes |
 | adw_simple_sdlc | plan → build → test → review → document, 3 commits | the work is real and its shape is not obvious |
+| adw_usecase_sdlc | + an acceptance oracle proved before the build | shipping the wrong behavior costs more than one extra agent call |
 ```
 
 **Nothing else.** No trace-db queries, no reading the config or the ADW scripts' bodies, no repo inventory, no last-runs summary, no diagnosing an old failure, no "current state" dashboard. None of it was asked for, and it is not free:
@@ -55,6 +56,7 @@ You run the system, observe the system, and help the user interact with it. **Yo
 | extend adw_modules with new low-level logic | [cookbooks/update_modules.md](cookbooks/update_modules.md) |
 | run / monitor an ADW | [cookbooks/how_to_prompt_for_the_eng.md](cookbooks/how_to_prompt_for_the_eng.md) **first**, then [cookbooks/run_adw.md](cookbooks/run_adw.md) |
 | turn a request into an ADW prompt | [cookbooks/how_to_prompt_for_the_eng.md](cookbooks/how_to_prompt_for_the_eng.md) |
+| run the use-case oracle chain, or read why it stopped | [cookbooks/use_cases.md](cookbooks/use_cases.md) |
 
 Deep specs, when needed: [references/config.md](references/config.md) · [references/handoff.md](references/handoff.md) · [references/observability.md](references/observability.md)
 
@@ -69,9 +71,10 @@ Deep specs, when needed: [references/config.md](references/config.md) · [refere
 6. **ADW scripts stay thin** — all low-level logic lives in `adw_modules/`.
 7. **Every phase earns a description** — one sentence on what it does and why, never a restatement of its name. It is the only intent the trace, the console, and the UI ever show; `commit_plan: "Commit the plan"` is rejected at construction, blank is too.
 8. **A known command is code, not an agent** — if you can write the invocation down (`bun test`, `ruff check`), it belongs in a `kind="code"` phase via `adw_modules/quality.py`. Agents are for the parts that need reading and deciding; failures come back to the builder as an envelope either way.
-9. **`tools:` is a capability list, `writes:` is the boundary** — `bash` runs anything (including `git checkout`) and `write` reaches any path, so a tool list can never make "this agent changes nothing" true. `writes:` per agent and `protected_files` in defaults are enforced in `adw_modules/permissions.py` after every agent call: unauthorized changes are rolled back and the phase dies. The session runtime under `{data_dir}/sessions/` is always writable — a read-only agent is read-only with respect to the REPO, never mute. Two limits to know: an agent's own `writes:` is checked *before* `protected_files`, so naming a path unlocks it; and `snapshot()` is built from git, so nothing your `.gitignore` covers can be protected at all.
-10. **Every ADW ends in `run.finish()`** — phases passing is not the same as the run being accepted. A test phase that ran a red suite succeeded at its job. Pass `accepted=` so the exit code, the session status, and the banner are decided together and cannot disagree.
-11. **Stay in distribution** — it is just Python, just YAML, just agents, just a skill. That surface is deliberate: models are already trained on all four, so an agent can extend this factory without being taught a private language first. Do not invent a DSL, a config-driven mini-interpreter, a decorator layer, or a chain-definition format. A new chain is a new `adw_*.py`; new logic is a function in `adw_modules/`; a new agent is a YAML entry plus two prompt files. If a change makes a reader learn a notation before they can read a workflow, it is the wrong change.
+9. **An oracle the agent can edit is not an oracle** — if a chain grades an agent's work with tests, those tests belong in `protected_files` and exactly one agent may name them in `writes:`. TDD as an agent *workflow* has been measured and does not pay; what holds up is the independence of the grader, enforced by `permissions.py` rather than requested in a prompt. See `cookbooks/use_cases.md`.
+10. **`tools:` is a capability list, `writes:` is the boundary** — `bash` runs anything (including `git checkout`) and `write` reaches any path, so a tool list can never make "this agent changes nothing" true. `writes:` per agent and `protected_files` in defaults are enforced in `adw_modules/permissions.py` after every agent call: unauthorized changes are rolled back and the phase dies. The session runtime under `{data_dir}/sessions/` is always writable — a read-only agent is read-only with respect to the REPO, never mute. Two limits to know: an agent's own `writes:` is checked *before* `protected_files`, so naming a path unlocks it; and `snapshot()` is built from git, so nothing your `.gitignore` covers can be protected at all.
+11. **Every ADW ends in `run.finish()`** — phases passing is not the same as the run being accepted. A test phase that ran a red suite succeeded at its job. Pass `accepted=` so the exit code, the session status, and the banner are decided together and cannot disagree.
+12. **Stay in distribution** — it is just Python, just YAML, just agents, just a skill. That surface is deliberate: models are already trained on all four, so an agent can extend this factory without being taught a private language first. Do not invent a DSL, a config-driven mini-interpreter, a decorator layer, or a chain-definition format. A new chain is a new `adw_*.py`; new logic is a function in `adw_modules/`; a new agent is a YAML entry plus two prompt files. If a change makes a reader learn a notation before they can read a workflow, it is the wrong change.
 
 ## v1 scope
 

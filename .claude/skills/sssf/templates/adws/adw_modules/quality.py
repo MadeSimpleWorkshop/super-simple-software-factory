@@ -43,7 +43,8 @@ from .data_types import QualityCheckResult, QualityCheckSpec, QualityResult
 # The machinery. `as_envelope` is re-exported rather than called here: ADW scripts
 # reach it as `quality.as_envelope`, and that is the import they already have.
 from .quality_engine import (_check_dir, _placeholder, _run, as_envelope,  # noqa: F401
-                             collect, single)
+                             assertion_strength, collect, junit_path, red_report,
+                             single, use_case_lint)
 
 
 # ── Blocks ────────────────────────────────────────────────────────────────────
@@ -63,6 +64,43 @@ def test(run) -> QualityCheckResult:
         area="backend",
         operation="test",
         argv=_placeholder("test"),        # e.g. ["bun", "test"] or ["uv", "run", "pytest", "-q"]
+        timeout_seconds=600,
+    ), run)
+
+
+def acceptance(run) -> QualityCheckResult:
+    """Run ONLY the acceptance suite — the use-case oracle — with PER-TEST results.
+
+    Separate from `test` on purpose. `verify_red` must judge the oracle, and a full-suite
+    run would drown one deliberately-red new test in a hundred green old ones.
+
+    The JUnit reporter is not optional here: red has to mean "the runner collected the
+    tests and each one failed on its own", and an exit status cannot say that.
+
+    Pass `fresh=True` — it deletes any previous report. Measured against bun 1.3, a suite
+    that fails to LOAD (missing module, syntax error) exits non-zero and writes no report
+    at all; without the delete, the oracle loop's second pass would read the first pass's
+    file and call a suite that never ran a full set of red tests.
+
+        bun:      ["bun", "test", "tests/acceptance",
+                   "--reporter=junit", f"--reporter-outfile={junit_path(run, fresh=True)}"]
+        pytest:   ["uv", "run", "pytest", "tests/acceptance",
+                   f"--junitxml={junit_path(run, fresh=True)}"]
+        jest:     ["npx", "jest", "tests/acceptance", "--reporters=jest-junit"]
+                  # with JEST_JUNIT_OUTPUT_FILE set to str(junit_path(run, fresh=True))
+        go:       ["gotestsum", "--junitfile", str(junit_path(run, fresh=True)),
+                   "./tests/acceptance/..."]
+        dotnet:   ["dotnet", "test", "--logger",
+                   f"junit;LogFilePath={junit_path(run, fresh=True)}"]
+
+    Leave this as a placeholder if you are not running the use-case chain; nothing else
+    calls it.
+    """
+    return _run(QualityCheckSpec(
+        name="acceptance",
+        area="repo",
+        operation="test",
+        argv=_placeholder("acceptance"),  # see the docstring — MUST emit JUnit XML
         timeout_seconds=600,
     ), run)
 
@@ -110,8 +148,49 @@ def run_tests(run) -> QualityResult:
     return single(test(run))
 
 
+def mutation(run) -> QualityCheckResult:
+    """Mutation-test the acceptance suite: does it detect a wrong build?
+
+    Scope BOTH sides or this becomes the check everyone tries once and abandons — run
+    only the acceptance tests, and mutate only the source they exercise. Whole-repo
+    mutation testing costs hours and reports thousands of survivors nobody triages.
+
+    Put the pass/fail threshold in the tool's own config, not in the ADW: Stryker
+    `thresholds.break`, PIT `mutationThreshold`, mutmut's exit code. One threshold, in
+    the place the tool already reads, cannot drift out of step with a second one.
+
+        stryker:  ["bunx", "stryker", "run", "stryker.acceptance.json"]
+        mutmut:   ["uv", "run", "mutmut", "run"]          # setup.cfg [mutmut] section
+        pitest:   ["mvn", "org.pitest:pitest-maven:mutationCoverage"]
+        cargo:    ["cargo", "mutants", "--", "--test", "acceptance"]
+
+    Only adw_mutate.py calls this, and only on a schedule — never in a per-run chain.
+    """
+    return _run(QualityCheckSpec(
+        name="mutation",
+        area="repo",
+        operation="test",
+        argv=_placeholder("mutation"),    # see the docstring — threshold lives in the tool
+        timeout_seconds=7200,             # measured in minutes, not seconds
+    ), run)
+
+
+def run_acceptance(run) -> QualityResult:
+    """The acceptance suite alone, for the oracle phases of adw_usecase_sdlc."""
+    return single(acceptance(run))
+
+
+def run_mutation(run) -> QualityResult:
+    """The scheduled oracle-strength check — adw_mutate.py, never a per-run chain."""
+    return single(mutation(run))
+
+
 def run_quality(run) -> QualityResult:
-    """Every block, in one pass. Add a block here when you add one above."""
+    """Every block, in one pass. Add a block here when you add one above.
+
+    `acceptance` and `mutation` are deliberately absent: the first is a subset of `test`
+    and is run separately by the oracle phases, and the second takes minutes to hours.
+    """
     return collect(run, [
         test,
         lint,
