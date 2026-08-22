@@ -125,12 +125,12 @@ There are three actors here, and the design keeps them separate on purpose: **th
   <img src="images/03_skill_stamp.svg" alt="The sssf skill directory on the left stamping config, adws, and prompt_engineering into three different target repos" width="780">
 </p>
 
-Everything lives in `.claude/skills/sssf/`. `SKILL.md` carries the hard rules and routes each request to one of nine cookbooks. `references/` holds the deep specs, `scripts/` holds the generators, `templates/` holds exactly what gets stamped.
+Everything lives in `.claude/skills/sssf/`. `SKILL.md` carries the hard rules and routes each request to one of eleven cookbooks. `references/` holds the deep specs, `scripts/` holds the generators, `templates/` holds exactly what gets stamped.
 
 | What lands in your repo | Where it comes from | Tracked |
 |---|---|---|
 | `adws/adw_sssf_config/sssf.config.yaml` | `templates/sssf.config.yaml` | yes, it is your agent roster |
-| `adws/adw_*.py` | `templates/adws/` | yes, twelve starter workflows |
+| `adws/adw_*.py` | `templates/adws/` | yes, fourteen starter workflows |
 | `adws/adw_modules/` | `templates/adws/adw_modules/` | yes, all low-level logic |
 | `adws/adw_data/prompt_engineering/` | `templates/prompt_engineering/` | yes, **your prompts live here** |
 | `adws/adw_data/harness_engineering/` | `templates/harness_engineering/` | yes, pi extensions |
@@ -157,6 +157,7 @@ defaults:
     - adws/adw_modules/
     - adws/adw_sssf_config/
     - adws/adw_*.py
+    - tests/acceptance/            # the acceptance oracle, see below
   data_dir: adws/adw_data
 
 agents:
@@ -174,13 +175,54 @@ agents:
       - specs/
 ```
 
-Five starter agents ship in the box: `planner`, `builder`, `scout` (read-only recon), `reviewer`, and `documenter`. There is no tester, because running a suite is a known command and therefore code.
+Seven starter agents ship in the box: `planner`, `builder`, `scout` (read-only recon), `reviewer`, `documenter`, and two that only `adw_usecase_sdlc` calls — `test_author` (writes the acceptance oracle) and `oracle_reviewer` (judges it). There is no tester, because running a suite is a known command and therefore code.
 
 Every agent gets its own model, thinking level, prompts, tools, and harness. That is the core four, and it is the whole surface you tune. Give the planner a frontier model and the builder a cheap fast one. Give the scout subagents. Give the reviewer no ability to write code at all.
 
 **`tools` is a capability list. `writes` is the boundary.** They are not the same thing, and the difference matters: `bash` runs anything, including `git checkout`, and `write` reaches any path. So "this agent changes nothing" is enforced in code, after every call, by comparing the repo before and after. Unauthorized changes are rolled back and the phase fails. A read-only agent is read-only with respect to your repo, never unable to write its own report.
 
 Config defines who an agent **is**. The ADW call site defines how it is **used**. That split is what lets one agent serve many different calls. **ADW scripts never name a model, they name an agent.**
+
+### An oracle the agents cannot edit
+
+`writes` and `protected_files` exist so a chain can grade an agent with something the agent cannot reach. `adw_usecase_sdlc` is that taken to its conclusion.
+
+The design principle is not the obvious one. **Do not make the agents do TDD.** As an agent *workflow* it has been measured and does not pay — no quality gain over not using it, several times the tokens, and agents that skip or fabricate the red step and write tautological tests anyway. What holds up is narrower: an oracle the agent **cannot edit**. The value was never the red-green ritual, it is the independence of the grader.
+
+So a request carries numbered use cases in [EARS](https://alistairmavin.com/ears/) form:
+
+```markdown
+## Use cases
+
+UC-1  WHEN a GET arrives for `/api/posts/:id/slug`, the API SHALL return status 200 and
+      a JSON body whose `slug` field is the title lowercased and hyphenated.
+UC-2  IF the post id does not exist, THEN the API SHALL return status 404.
+UC-3  The API SHALL keep returning `word_count` for `/api/posts/:id/stats`.
+```
+
+`test_author` turns each into one executable test under `tests/acceptance/`, before any implementation exists to mirror. That directory is in `protected_files` and `test_author` is the only agent naming it in `writes`, so the builder cannot touch the thing that grades it — an attempt is rolled back and the phase dies.
+
+Then the oracle has to survive three questions **before a single builder token is spent**, cheapest first, each catching what the others cannot:
+
+| Phase | Question | Cost |
+|---|---|---|
+| `oracle_lint` | do the assertions pin a **value**, or merely an existence? | milliseconds |
+| `verify_red` | does every test fail **individually**, right now? | one suite run |
+| `oracle_review` | would it fail against a **wrong** build, or only against no build? | one agent call |
+
+None is sufficient alone. A test asserting `not.toBeNull()` passes `verify_red` and fails the lint. A perfect assertion in a file with a bad import passes the lint and fails `verify_red`. A test pinning the wrong value passes both and fails the review.
+
+`verify_red` does **not** mean exit ≠ 0. A suite that fails to *load* also exits non-zero while proving nothing, so red means the runner collected the tests and each one failed on its own, read from JUnit XML. Use cases that pin behavior the code already has — UC-3 above — are declared in `already_passing` and are expected to be green; a declared invariant that comes back red fails the run too, because it was broken before anyone built anything.
+
+Traceability is deliberately dumb: the test's name contains the id. Grep is the matrix.
+
+```bash
+just uc requests/slug-endpoint.md     # the chain
+just ucheck requests/slug-endpoint.md # form, coverage, strength — no agents, no cost
+just mutate                           # nightly: can the suite detect a wrong build?
+```
+
+What it does not cover is worth saying plainly. Verifying that a test faithfully encodes a requirement needs a second oracle, which needs its own; these layers narrow the gap and none of them closes it. A test can be weak in a way the lint cannot name, a use case nobody wrote cannot be tested, and a faithfully-tested misunderstanding still ships. What *is* closed, structurally rather than by instruction, is the failure specific to agents: the thing being graded editing its own grader.
 
 ---
 
@@ -242,7 +284,7 @@ class BuildOutput(EnvelopeBase):
 
 Determinism is wired into every step. Agents must return a specific structure, every time. If it does not parse, they get asked again until it does.
 
-Gates verify claims, never predictions. Nobody knows which files an agent will touch before it finishes, so gates run **after** the fact against the envelope's own declarations: `artifacts_exist`, `files_non_empty`, `json_parses`, `diff_matches_claims`, `tests_pass(...)`. A gate is a callable with the signature `gate(envelope, run) -> GateReport`, one `check(item, ok, note)` per thing it examined, so a green gate tells you *what* it verified.
+Gates verify claims, never predictions. Nobody knows which files an agent will touch before it finishes, so gates run **after** the fact against the envelope's own declarations: `artifacts_exist`, `files_non_empty`, `json_parses`, `diff_matches_claims`, `verdict_consistent`, `tests_pass(...)`, and — for the use-case oracle — `use_cases_covered(...)` and `acceptance_tests_untouched`. A gate is a callable with the signature `gate(envelope, run) -> GateReport`, one `check(item, ok, note)` per thing it examined, so a green gate tells you *what* it verified.
 
 When JSON does not parse or a gate returns violations, **nothing restarts**. The harness re-prompts the same session with a correction naming exactly what was wrong, and the context window stays intact. Pi treats `--session-id` as create-or-continue, so running an agent and continuing it are the same call. A cold restart throws away everything the agent learned. A correction costs one message.
 
@@ -288,7 +330,7 @@ It resolves its target through `--db`, then `SSSF_DB`, then `<cwd>/adws/adw_data
 super-simple-software-factory/          # the deployable factory, and nothing else
 └── .claude/skills/sssf/
     ├── SKILL.md                        # hard rules + request routing table
-    ├── cookbooks/                      # 9 orchestrator playbooks, loaded lazily
+    ├── cookbooks/                      # 11 orchestrator playbooks, loaded lazily
     ├── references/                     # config / handoff / observability specs
     ├── scripts/                        # install.py, make_config.py, make_adw.py
     ├── apps/visualizer/                # the read-only trace UI (Vue + Vite on Bun)
@@ -297,15 +339,16 @@ super-simple-software-factory/          # the deployable factory, and nothing el
         ├── prompt_engineering/{agent}/ # system.md + user.md per agent
         ├── harness_engineering/        # pi extensions
         └── adws/
-            ├── adw_*.py                # the twelve starter workflows
+            ├── adw_*.py                # the fourteen starter workflows
             └── adw_modules/            # ALL low-level logic, ADW scripts stay thin
+                                        # incl. use_cases.py, which is also a CLI
 ```
 
 The skill is also what an agent reads to *operate* the factory. `SKILL.md` is the central idea, and the cookbooks are lazily loaded recipes it pulls in one at a time: set up the factory, create an ADW, modify a chain, add an agent, run and monitor. If you can teach an agent to do something, teach it, then go build the thing it cannot.
 
 ---
 
-## The twelve starter workflows
+## The fourteen starter workflows
 
 Every ADW takes the same shape:
 
