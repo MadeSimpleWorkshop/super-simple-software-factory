@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 730" width="1180" height="730" font-family="Inter, system-ui, sans-serif" role="img" aria-label="The use-case oracle chain: a request with EARS use cases, an acceptance suite written by test_author before any implementation, three checks that must pass before the builder starts, and a protected directory the builder cannot edit">
+  <defs>
+    <filter id="ts" x="-50%" y="-50%" width="200%" height="200%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="0.6" result="thick"/>
+      <feGaussianBlur in="thick" stdDeviation="2.2" result="blur"/>
+      <feFlood flood-color="#000000" flood-opacity="0.95" result="flood"/>
+      <feComposite in="flood" in2="blur" operator="in" result="shadow"/>
+      <feMerge><feMergeNode in="shadow"/><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <marker id="aw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#E2E8F0"/>
+    </marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#94A3B8"/>
+    </marker>
+    <marker id="apink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#F472B6"/>
+    </marker>
+    <marker id="aamber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#FBBF24"/>
+    </marker>
+    <marker id="ared" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#FB7185"/>
+    </marker>
+    <style><![CDATA[
+      .title { font-weight: 700; font-size: 30px; fill: #FFFFFF; letter-spacing: -0.5px; }
+      .sub   { font-size: 14px; fill: #CBD5E1; }
+      .mono  { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+      .pname { font-weight: 700; font-size: 16px; fill: #FFFFFF; }
+      .powner{ font-size: 11px; }
+      .band  { font-weight: 700; font-size: 12px; fill: #94A3B8; letter-spacing: 1.4px; }
+      .cap   { font-size: 11.5px; fill: #94A3B8; }
+      .q     { font-size: 12px; fill: #E2E8F0; }
+      .lg    { font-size: 11.5px; fill: #CBD5E1; }
+
+      /* fill-mode `both` rather than a zero base opacity: a renderer that ignores CSS
+         animations (static thumbnailers, some feed readers) then shows the finished
+         state instead of a blank canvas, while a browser still plays the entrance. */
+      .blk   { animation: rise 0.45s cubic-bezier(.2,.8,.3,1) both; }
+      .b1{animation-delay:.20s} .b2{animation-delay:.35s} .b3{animation-delay:.50s}
+      .b4{animation-delay:.75s} .b5{animation-delay:.90s} .b6{animation-delay:1.05s}
+      .b7{animation-delay:1.20s} .b8{animation-delay:1.45s} .b9{animation-delay:1.60s}
+      .b10{animation-delay:1.75s} .b11{animation-delay:1.90s}
+      .fade  { animation: f 0.5s ease both; }
+      .f1{animation-delay:.65s} .f2{animation-delay:1.35s} .f3{animation-delay:2.05s}
+      @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+      @keyframes f    { from { opacity: 0; } to { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) {
+        .blk, .fade { opacity: 1 !important; transform: none !important; animation: none !important; }
+      }
+    ]]></style>
+  </defs>
+
+  <text filter="url(#ts)" class="title" x="60" y="54">Prove the oracle. Then build.</text>
+  <text filter="url(#ts)" class="sub" x="60" y="80">The acceptance suite is written first, by an agent that has not seen an implementation. The builder cannot edit it.</text>
+  <text filter="url(#ts)" class="cap mono" x="60" y="102">adws/adw_usecase_sdlc.py</text>
+
+  <!-- ─────────────── band 1: author ─────────────── -->
+  <text filter="url(#ts)" class="band" x="60" y="140">1 · AUTHOR THE ORACLE</text>
+  <line x1="60" y1="192" x2="700" y2="192" stroke="#475569" stroke-width="8" stroke-linecap="round" class="fade f1"/>
+
+  <g class="blk b1">
+    <rect x="60" y="156" width="150" height="72" rx="11" fill="#0F172A" stroke="#A78BFA" stroke-width="2"/>
+    <text filter="url(#ts)" class="pname" x="135" y="187" text-anchor="middle">request</text>
+    <text filter="url(#ts)" class="powner mono" x="135" y="209" text-anchor="middle" fill="#A78BFA">engineer</text>
+  </g>
+  <g class="blk b2">
+    <rect x="250" y="156" width="150" height="72" rx="11" fill="#0F172A" stroke="#38BDF8" stroke-width="2"/>
+    <text filter="url(#ts)" class="pname" x="325" y="187" text-anchor="middle">plan</text>
+    <text filter="url(#ts)" class="powner mono" x="325" y="209" text-anchor="middle" fill="#38BDF8">planner</text>
+  </g>
+  <g class="blk b3">
+    <rect x="440" y="156" width="180" height="72" rx="11" fill="#0F172A" stroke="#34D399" stroke-width="2.4"/>
+    <text filter="url(#ts)" class="pname" x="530" y="187" text-anchor="middle">acceptance</text>
+    <text filter="url(#ts)" class="powner mono" x="530" y="209" text-anchor="middle" fill="#34D399">test_author</text>
+  </g>
+  <text filter="url(#ts)" class="cap mono" x="650" y="186">UC-1 … UC-n</text>
+  <text filter="url(#ts)" class="cap mono" x="650" y="202">one test each</text>
+
+  <!-- ─────────────── band 2: prove ─────────────── -->
+  <text filter="url(#ts)" class="band" x="60" y="262" fill="#F472B6">2 · PROVE IT GRADES — BEFORE A SINGLE BUILDER TOKEN IS SPENT</text>
+  <g class="fade f2">
+    <rect x="46" y="276" width="1088" height="166" rx="14" fill="none" stroke="#F472B6" stroke-width="1.6" stroke-dasharray="7 5"/>
+  </g>
+
+  <g class="blk b4">
+    <rect x="60" y="298" width="196" height="94" rx="11" fill="#0F172A" stroke="#34D399" stroke-width="2"/>
+    <text filter="url(#ts)" class="pname" x="158" y="326" text-anchor="middle">oracle_lint</text>
+    <text filter="url(#ts)" class="q" x="158" y="348" text-anchor="middle">a value, or an existence?</text>
+    <text filter="url(#ts)" class="powner mono" x="158" y="372" text-anchor="middle" fill="#34D399">code · milliseconds</text>
+  </g>
+  <g class="blk b5">
+    <rect x="288" y="298" width="196" height="94" rx="11" fill="#0F172A" stroke="#34D399" stroke-width="2"/>
+    <text filter="url(#ts)" class="pname" x="386" y="326" text-anchor="middle">verify_red</text>
+    <text filter="url(#ts)" class="q" x="386" y="348" text-anchor="middle">each test red on its own?</text>
+    <text filter="url(#ts)" class="powner mono" x="386" y="372" text-anchor="middle" fill="#34D399">code · one suite run</text>
+  </g>
+  <g class="blk b6">
+    <rect x="516" y="298" width="216" height="94" rx="11" fill="#0F172A" stroke="#F472B6" stroke-width="2"/>
+    <text filter="url(#ts)" class="pname" x="624" y="326" text-anchor="middle">oracle_review</text>
+    <text filter="url(#ts)" class="q" x="624" y="348" text-anchor="middle">catches a wrong build?</text>
+    <text filter="url(#ts)" class="powner mono" x="624" y="372" text-anchor="middle" fill="#F472B6">oracle_reviewer</text>
+  </g>
+  <g class="blk b7">
+    <rect x="764" y="298" width="176" height="94" rx="11" fill="#0F172A" stroke="#34D399" stroke-width="1.6" stroke-dasharray="5 4"/>
+    <text filter="url(#ts)" class="pname" x="852" y="326" text-anchor="middle">oracle_fix</text>
+    <text filter="url(#ts)" class="q" x="852" y="348" text-anchor="middle">strengthen, re-prove</text>
+    <text filter="url(#ts)" class="powner mono" x="852" y="372" text-anchor="middle" fill="#34D399">test_author · ×2</text>
+  </g>
+
+  <g class="fade f2">
+    <line x1="258" y1="345" x2="284" y2="345" stroke="#94A3B8" stroke-width="2" marker-end="url(#ag)"/>
+    <line x1="486" y1="345" x2="512" y2="345" stroke="#94A3B8" stroke-width="2" marker-end="url(#ag)"/>
+    <line x1="734" y1="345" x2="760" y2="345" stroke="#FB7185" stroke-width="2" marker-end="url(#ared)"/>
+    <text filter="url(#ts)" class="cap" x="736" y="332" fill="#FB7185">weak</text>
+    <path d="M852 392 L852 414 Q852 422 844 422 L166 422 Q158 422 158 414 L158 396" fill="none" stroke="#34D399" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ag)"/>
+    <text filter="url(#ts)" class="cap mono" x="962" y="322">loop exhausted:</text>
+    <text filter="url(#ts)" class="cap mono" x="962" y="338">run fails here,</text>
+    <text filter="url(#ts)" class="cap mono" x="962" y="354">nothing built</text>
+  </g>
+
+  <g class="fade f2">
+    <text filter="url(#ts)" class="lg" x="60" y="464">None is sufficient alone. <tspan class="mono" fill="#E2E8F0">not.toBeNull()</tspan> passes verify_red and fails the lint. A perfect assertion in a file</text>
+    <text filter="url(#ts)" class="lg" x="60" y="482">with a bad import passes the lint and fails verify_red. A test pinning the wrong value passes both, and only the review catches it.</text>
+  </g>
+
+  <!-- ─────────────── band 3: build ─────────────── -->
+  <text filter="url(#ts)" class="band" x="60" y="518">3 · BUILD AGAINST IT</text>
+  <line x1="60" y1="570" x2="1000" y2="570" stroke="#475569" stroke-width="8" stroke-linecap="round" class="fade f3"/>
+
+  <g class="blk b8">
+    <rect x="60" y="534" width="150" height="72" rx="11" fill="#0F172A" stroke="#38BDF8" stroke-width="2"/>
+    <text filter="url(#ts)" class="pname" x="135" y="565" text-anchor="middle">build</text>
+    <text filter="url(#ts)" class="powner mono" x="135" y="587" text-anchor="middle" fill="#38BDF8">builder</text>
+  </g>
+  <g class="blk b9">
+    <rect x="250" y="534" width="150" height="72" rx="11" fill="#0F172A" stroke="#34D399" stroke-width="2"/>
+    <text filter="url(#ts)" class="pname" x="325" y="565" text-anchor="middle">test</text>
+    <text filter="url(#ts)" class="powner mono" x="325" y="587" text-anchor="middle" fill="#34D399">code · ×3</text>
+  </g>
+  <g class="blk b10">
+    <rect x="440" y="534" width="150" height="72" rx="11" fill="#0F172A" stroke="#38BDF8" stroke-width="2"/>
+    <text filter="url(#ts)" class="pname" x="515" y="565" text-anchor="middle">review</text>
+    <text filter="url(#ts)" class="powner mono" x="515" y="587" text-anchor="middle" fill="#38BDF8">reviewer</text>
+  </g>
+  <g class="blk b11">
+    <rect x="630" y="534" width="150" height="72" rx="11" fill="#0F172A" stroke="#34D399" stroke-width="2"/>
+    <text filter="url(#ts)" class="pname" x="705" y="565" text-anchor="middle">commit</text>
+    <text filter="url(#ts)" class="powner mono" x="705" y="587" text-anchor="middle" fill="#34D399">git</text>
+  </g>
+  <g class="blk b11">
+    <rect x="820" y="534" width="150" height="72" rx="11" fill="#0F172A" stroke="#38BDF8" stroke-width="2"/>
+    <text filter="url(#ts)" class="pname" x="895" y="565" text-anchor="middle">document</text>
+    <text filter="url(#ts)" class="powner mono" x="895" y="587" text-anchor="middle" fill="#38BDF8">documenter</text>
+  </g>
+
+  <!-- ─────────────── the boundary ─────────────── -->
+  <g class="fade f3">
+    <rect x="46" y="634" width="1088" height="72" rx="12" fill="#0F172A" stroke="#FBBF24" stroke-width="1.6"/>
+    <text filter="url(#ts)" class="pname mono" x="72" y="664" fill="#FBBF24">tests/acceptance/</text>
+    <text filter="url(#ts)" class="cap" x="72" y="686">in defaults.protected_files</text>
+
+    <line x1="330" y1="660" x2="378" y2="660" stroke="#34D399" stroke-width="2" marker-end="url(#ag)"/>
+    <text filter="url(#ts)" class="lg mono" x="388" y="658" fill="#34D399">test_author</text>
+    <text filter="url(#ts)" class="cap" x="388" y="676">the only agent naming it in `writes` — it may edit the oracle</text>
+
+    <line x1="742" y1="660" x2="790" y2="660" stroke="#FB7185" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#ared)"/>
+    <text filter="url(#ts)" class="lg mono" x="800" y="658" fill="#FB7185">builder</text>
+    <text filter="url(#ts)" class="cap" x="800" y="676">any write is rolled back and the phase dies</text>
+  </g>
+</svg>

@@ -189,6 +189,10 @@ Config defines who an agent **is**. The ADW call site defines how it is **used**
 
 The design principle is not the obvious one. **Do not make the agents do TDD.** As an agent *workflow* it has been measured and does not pay — no quality gain over not using it, several times the tokens, and agents that skip or fabricate the red step and write tautological tests anyway. What holds up is narrower: an oracle the agent **cannot edit**. The value was never the red-green ritual, it is the independence of the grader.
 
+<p align="center">
+  <img src="images/07_use_case_oracle.svg" alt="Three bands: authoring the oracle (request, plan, acceptance by test_author), proving it grades via oracle_lint, verify_red and oracle_review with a bounded oracle_fix loop, then building against it; a footer shows tests/acceptance/ as a protected directory only test_author may write" width="900">
+</p>
+
 So a request carries numbered use cases in [EARS](https://alistairmavin.com/ears/) form:
 
 ```markdown
