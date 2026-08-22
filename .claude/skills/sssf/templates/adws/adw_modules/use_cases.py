@@ -61,6 +61,18 @@ VAGUE = re.compile(
     r"sufficiently|reasonably|as needed|if necessary|user-friendly|intuitive|robust|"
     r"seamless|smoothly|correctly|etc)\b", re.I)
 KEYWORD = re.compile(r"^(WHEN|WHILE|WHERE|IF)\b")
+# A use case routinely quotes the thing it requires — a JSON body, an error string,
+# an identifier. `{"error": "c must be a number"}` contains "must", and a literal
+# `"correctly"` in a payload is not a vague adverb. The keyword checks read PROSE, so
+# code spans and quoted strings are blanked first. Found by the linter firing on its
+# own demo request, which is exactly the kind of false positive that teaches people to
+# ignore a linter.
+LITERAL = re.compile(r"`[^`]*`|\"[^\"]*\"|'[^']*'")
+
+
+def prose(text: str) -> str:
+    """The use case with every code span and quoted string blanked out."""
+    return LITERAL.sub(" ", text)
 
 MAX_WORDS = 35
 
@@ -176,33 +188,34 @@ def lint(cases: list[UseCase]) -> list[UseCase]:
         if not text:
             case.errors.append("no text")
             continue
+        say = prose(text)          # keyword checks ignore literals; length checks do not
 
-        shall_count = len(re.findall(r"\bshall\b", text, re.I))
+        shall_count = len(re.findall(r"\bshall\b", say, re.I))
         if shall_count == 0:
             case.errors.append("no SHALL — only `shall` states a requirement")
         elif shall_count > 1:
             case.errors.append(f"{shall_count} SHALLs — one outcome per use case, split it")
 
-        banned = {m.group(0).lower() for m in BANNED_MODALS.finditer(text)}
+        banned = {m.group(0).lower() for m in BANNED_MODALS.finditer(say)}
         if banned:
             case.errors.append(f"banned modal(s) {sorted(banned)} — use SHALL")
 
-        vague = {m.group(0).lower() for m in VAGUE.finditer(text)}
+        vague = {m.group(0).lower() for m in VAGUE.finditer(say)}
         if vague:
             case.errors.append(f"vague term(s) {sorted(vague)} — replace with a value or state")
 
-        upper = text.upper()
+        upper = say.upper()
         if re.search(r"\bIF\b", upper) and not re.search(r"\bTHEN\b", upper):
             case.errors.append("IF without THEN — the unwanted-behaviour pattern needs both")
 
-        if not KEYWORD.match(text) and re.search(r"\b(WHEN|WHILE|WHERE)\b", upper):
+        if not KEYWORD.match(say.lstrip()) and re.search(r"\b(WHEN|WHILE|WHERE)\b", upper):
             case.warnings.append("keyword is not leading — EARS clause order is "
                                  "WHILE …, WHEN …, the <system> SHALL …")
 
-        if re.search(r"\bshall not\b", text, re.I):
+        if re.search(r"\bshall not\b", say, re.I):
             case.warnings.append("negative form — say what it does; an absence is hard to assert")
 
-        response = re.split(r"\bshall\b", text, maxsplit=1, flags=re.I)
+        response = re.split(r"\bshall\b", say, maxsplit=1, flags=re.I)
         if len(response) == 2 and re.search(r"\band\b", response[1], re.I):
             case.warnings.append("`and` in the response — probably two use cases")
 

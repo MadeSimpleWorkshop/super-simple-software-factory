@@ -77,10 +77,41 @@ mutate *ARGS:
     uv run adws/adw_mutate.py --config {{config}} "$@"
 
 # check use cases without running anything: form, coverage, assertion strength
+# Each line is `-` prefixed so a failing check does not hide the two after it — you
+# want all three verdicts in one read, not the first one that happens to fail.
 ucheck REQUEST:
-    uv run adws/adw_modules/use_cases.py --lint {{REQUEST}}
-    uv run adws/adw_modules/use_cases.py {{REQUEST}} tests/acceptance
-    uv run adws/adw_modules/use_cases.py --strength {{REQUEST}} tests/acceptance
+    -uv run adws/adw_modules/use_cases.py --lint {{REQUEST}}
+    -uv run adws/adw_modules/use_cases.py {{REQUEST}} tests/acceptance
+    -uv run adws/adw_modules/use_cases.py --strength {{REQUEST}} tests/acceptance
+
+# ── answer a run that is waiting on you ─────────────────────────────────────
+# A chain with an `approve` phase (adw_simple_sdlc) writes its question to
+# adws/adw_data/sessions/<adw_id>/approval/request.md and blocks there until the
+# decision file appears. Nothing is committed until you answer. Read the diff
+# first — `approved.diff` in that same directory is exactly what is on offer.
+#
+# A run started in the foreground asks on the terminal instead and needs none
+# of this; these recipes are for the background runs the orchestrator launches.
+
+# which runs are blocked waiting for a decision
+pending:
+    @for d in adws/adw_data/sessions/*/approval; do \
+        test -f "$d/request.md" || continue; \
+        test -f "$d/decision" && continue; \
+        echo "$(basename $(dirname $d))  waiting — read $d/approved.diff"; \
+     done
+
+# let the commit happen: just approve <adw_id>
+approve ADW_ID:
+    @mkdir -p adws/adw_data/sessions/{{ADW_ID}}/approval
+    @echo approve > adws/adw_data/sessions/{{ADW_ID}}/approval/decision
+    @echo "approved {{ADW_ID}} — the run picks it up within a couple of seconds"
+
+# stop the commit and say why: just reject <adw_id> "the error message is wrong"
+reject ADW_ID *REASON:
+    @mkdir -p adws/adw_data/sessions/{{ADW_ID}}/approval
+    @echo "reject {{REASON}}" > adws/adw_data/sessions/{{ADW_ID}}/approval/decision
+    @echo "rejected {{ADW_ID}} — nothing is committed; the change stays in your tree"
 
 # ── watch it ────────────────────────────────────────────────────────────────
 # Reads never block a running workflow, the db is WAL. Poll as hard as you like.
