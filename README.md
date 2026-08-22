@@ -94,9 +94,11 @@ The starter roster deliberately mixes providers to show the point, so out of the
 |---|---|---|
 | `google/gemini-3.6-flash` (default, builder, scout) | served via openrouter | `OPENROUTER_API_KEY` |
 | `fireworks/accounts/fireworks/models/kimi-k3` (planner) | fireworks | `FIREWORKS_API_KEY` |
-| `openai/gpt-5.6-terra`, `openai/gpt-5.6-luna` (reviewer, documenter) | openai | `OPENAI_API_KEY` |
+| `openai/gpt-5.6-terra`, `openai/gpt-5.6-luna` (reviewer, documenter, test_author, oracle_reviewer) | openai | `OPENAI_API_KEY` |
 
 **Want one key instead of three?** Delete the per-agent `model:` lines and let every agent inherit `defaults.model`. The whole roster then runs on one provider. Cheapest way to get a first green run.
+
+**Want none?** If you already sign in to pi with a ChatGPT or Claude subscription (`pi` stores that in `~/.pi/agent/auth.json`), those providers work here like any other — write the models as `openai-codex/gpt-5.6-terra`, `anthropic/claude-sonnet-5`, and so on. `pi --list-models` prints exactly what your account can reach. Full chains have been run this way end to end with no API key set and no `.env` at all; the tokens come out of the subscription instead. The dollar figures the run banner prints are still computed from list prices, so read them as a consumption proxy rather than a bill.
 
 One sharp edge worth knowing: `agents.validate()` checks that a model is *written* as `provider/id`, not that the provider is reachable or that its key is set. A missing key does not fail at startup. It fails when that agent runs, partway into a chain.
 

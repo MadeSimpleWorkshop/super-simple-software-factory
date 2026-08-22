@@ -160,6 +160,9 @@ agents:
   # criteria external, executable, and immutable to the agents that must satisfy them.
 
   - name: test_author
+    # Same model the reviewer already uses, so this adds no new provider and no new
+    # key. On a subscription instead of an API key, write it `openai-codex/gpt-5.6-terra`
+    # or `anthropic/claude-sonnet-5` — `pi --list-models` shows what your account reaches.
     model: openai/gpt-5.6-terra    # judgement work — everything downstream is graded by this
     thinking: high
     color: "#34d399"
